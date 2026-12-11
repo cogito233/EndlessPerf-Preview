@@ -1,0 +1,41 @@
+{
+ "apps": {
+  "http": {
+   "servers": {
+    "srv0": {
+     "listen": [
+      ":8080"
+     ],
+     "routes": [
+      {
+       "handle": [
+        {
+         "handler": "static_response",
+         "status_code": 200,
+         "headers": {
+          "Content-Type": [
+           "application/json"
+          ],
+          "X-Echo-Path": [
+           "{http.request.uri.path}"
+          ],
+          "X-Echo-Request-Id": [
+           "{http.request.header.x-request-id}"
+          ],
+          "X-Echo-Q1": [
+           "{http.request.uri.query.q1}"
+          ],
+          "Cache-Control": [
+           "no-store"
+          ]
+         },
+         "body": "{\"method\":\"{http.request.method}\",\"uri\":\"{http.request.uri}\",\"path\":\"{http.request.uri.path}\",\"host\":\"{http.request.host}\",\"request_id\":\"{http.request.header.x-request-id}\",\"agent\":\"{http.request.header.user-agent}\",\"h0\":\"{http.request.header.x-cpb-h0}\",\"h3\":\"{http.request.header.x-cpb-h3}\",\"q0\":\"{http.request.uri.query.q0}\",\"session\":\"{http.request.cookie.c0}\"}\n"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

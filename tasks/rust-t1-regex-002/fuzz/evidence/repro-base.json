@@ -1,0 +1,16 @@
+{
+  "compile_command": [
+    "rustc",
+    "--edition=2021",
+    "/audit/out/task/fuzz/evidence/repro_unicode_negate.rs",
+    "--extern",
+    "regex_syntax=/work/target/release/deps/libregex_syntax-152281ffe1ab52d0.rlib",
+    "-L",
+    "dependency=/work/target/release/deps",
+    "-o",
+    "/tmp/cpbfuzz_drv/repro_unicode_negate"
+  ],
+  "rc": 0,
+  "stdout": "initial: [(55295, 55295), (57344, 57344)]\nafter negate: [(0, 55294), (55295, 57344), (57345, 1114111)]\nafter duplicate push: [(0, 1114111)]\nafter second negate: []\n",
+  "stderr": ""
+}

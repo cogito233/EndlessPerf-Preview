@@ -1,0 +1,221 @@
+== complete -C'cd '
+Dir3/
+a/
+dir1/
+dir10/
+dir2/
+emptydir/
+la/
+labs/
+lla/
+n1/
+sp ace/
+== complete -C'cd d'
+Dir3/
+dir1/
+dir10/
+dir2/
+emptydir/
+== complete -C'cd D'
+Dir3/
+dir1/
+dir10/
+dir2/
+emptydir/
+== complete -C'cd a/'
+a/b/
+== complete -C'cd a/b/'
+a/b/c/
+== complete -C'cd l'
+la/
+labs/
+lla/
+== complete -C'cd la/'
+la/b/
+== complete -C'cd ./'
+./Dir3/
+./a/
+./dir1/
+./dir10/
+./dir2/
+./emptydir/
+./la/
+./labs/
+./lla/
+./n1/
+./sp ace/
+== complete -C'cd ../cpb-fish-golden/'
+../cpb-fish-golden/Dir3/
+../cpb-fish-golden/a/
+../cpb-fish-golden/dir1/
+../cpb-fish-golden/dir10/
+../cpb-fish-golden/dir2/
+../cpb-fish-golden/emptydir/
+../cpb-fish-golden/la/
+../cpb-fish-golden/labs/
+../cpb-fish-golden/lla/
+../cpb-fish-golden/n1/
+../cpb-fish-golden/sp ace/
+== complete -C'cd sp'
+sp ace/
+== complete -C'cd .h'
+.hidden/
+== complete -C'cd n1/n2/'
+n1/n2/n3/
+== complete -C'cd /tmp/cpb-fish-golden/'
+<T>/Dir3/
+<T>/a/
+<T>/dir1/
+<T>/dir10/
+<T>/dir2/
+<T>/emptydir/
+<T>/la/
+<T>/labs/
+<T>/lla/
+<T>/n1/
+<T>/sp ace/
+== complete -C'cd /tmp/cpb-fish-golden/a/'
+<T>/a/b/
+== complete -C'pushd '
+Dir3/
+a/
+dir1/
+dir10/
+dir2/
+emptydir/
+f1
+f2.txt
+ff
+la/
+labs/
+ldang
+lf
+lla/
+lloop1
+lloop2
+n1/
+sp ace/
+== complete -C'rmdir '
+Dir3/
+a/
+dir1/
+dir10/
+dir2/
+emptydir/
+f1
+f2.txt
+ff
+la/
+labs/
+ldang
+lf
+lla/
+lloop1
+lloop2
+n1/
+sp ace/
+== complete -C'ls '
+Dir3/
+a/
+dir1/
+dir10/
+dir2/
+emptydir/
+f1
+f2.txt
+ff
+la/
+labs/
+ldang
+lf
+lla/
+lloop1
+lloop2
+n1/
+sp ace/
+== complete -C'ls l'
+la/
+labs/
+ldang
+lf
+lla/
+lloop1
+lloop2
+== complete -C'cat f'
+f1
+f2.txt
+ff
+lf
+== complete -C'cd emptydir/'
+== complete -C'cd dir2/'
+== complete -C'cd lab'
+labs/
+== echo */
+Dir3/
+a/
+dir1/
+dir10/
+dir2/
+emptydir/
+la/
+labs/
+lla/
+n1/
+sp ace/
+== echo */*/
+a/b/
+la/b/
+labs/n2/
+lla/b/
+n1/n2/
+== echo d*/
+dir1/
+dir10/
+dir2/
+== echo **/
+Dir3/
+a/
+a/b/
+a/b/c/
+dir1/
+dir10/
+dir2/
+emptydir/
+la/
+la/b/
+la/b/c/
+labs/
+labs/n2/
+labs/n2/n3/
+lla/
+lla/b/
+lla/b/c/
+n1/
+n1/n2/
+n1/n2/n3/
+sp ace/
+== echo l*/
+la/
+labs/
+lla/
+== echo *
+Dir3
+a
+dir1
+dir10
+dir2
+emptydir
+f1
+f2.txt
+ff
+la
+labs
+ldang
+lf
+lla
+lloop1
+lloop2
+n1
+sp ace
+== echo .*/
+.hidden/

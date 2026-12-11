@@ -1,0 +1,13 @@
+--- a/src/uu/ls/src/ls.rs	2026-12-03 04:09:22.385399673 +0000
++++ b/src/uu/ls/src/ls.rs	2026-12-03 04:09:22.387399665 +0000
+@@ -1059,8 +1059,8 @@
+             Dereference::None => false,
+         };
+         let ft = match file_type {
+-            Some(ft) => OnceCell::from(ft.ok()),
+-            None => OnceCell::new(),
++            Some(ft) if !must_dereference => OnceCell::from(ft.ok()),
++            _ => OnceCell::new(),
+         };
+ 
+         Self {

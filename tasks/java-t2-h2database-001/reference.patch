@@ -1,0 +1,44 @@
+diff --git a/h2/src/main/org/h2/engine/Session.java b/h2/src/main/org/h2/engine/Session.java
+index 336d68bcca..b06e2cb7e4 100644
+--- a/h2/src/main/org/h2/engine/Session.java
++++ b/h2/src/main/org/h2/engine/Session.java
+@@ -130,6 +130,16 @@ public final void unlock() {
+         lock.unlock();
+     }
+ 
++    /**
++     * Returns whether this session is locked by the current thread.
++     *
++     * @return {@code true} if it locked by the current thread, {@code false} if
++     *         it is locked by another thread or is not locked at all
++     */
++    public final boolean isLockedByCurrentThread() {
++        return lock.isHeldByCurrentThread();
++    }
++
+     /**
+      * Get the list of the cluster servers for this session.
+      *
+diff --git a/h2/src/main/org/h2/engine/SessionLocal.java b/h2/src/main/org/h2/engine/SessionLocal.java
+index 45982fa9ff..d7a9d95608 100644
+--- a/h2/src/main/org/h2/engine/SessionLocal.java
++++ b/h2/src/main/org/h2/engine/SessionLocal.java
+@@ -714,8 +714,7 @@ private void analyzeTables() {
+         // On rare occasions it can be called concurrently (i.e. from close())
+         // without proper locking, but instead of oversynchronizing
+         // we just skip this optional operation in such case
+-        if (tablesToAnalyze != null &&
+-                Thread.holdsLock(this)) {
++        if (tablesToAnalyze != null && isLockedByCurrentThread()) {
+             // take a local copy and clear because in rare cases we can call
+             // back into markTableForAnalyze while iterating here
+             HashSet<Table> tablesToAnalyzeLocal = tablesToAnalyze;
+@@ -1503,7 +1502,7 @@ public void waitIfExclusiveModeEnabled() {
+             if (exclusive == null || exclusive == this) {
+                 break;
+             }
+-            if (Thread.holdsLock(exclusive)) {
++            if (exclusive.isLockedByCurrentThread()) {
+                 // if another connection is used within the connection
+                 break;
+             }

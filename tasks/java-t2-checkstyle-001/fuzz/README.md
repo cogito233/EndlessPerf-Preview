@@ -1,0 +1,7 @@
+The driver draws accepted source syntax from the base grammar and exercises public parsing, AST printing, comment and Checker APIs. Each case uses an independent mix of CPB_SEED and its index; the twelve families include tiny/comment files, annotation and interface declarations, package documentation, ordinary classes, modern declarations, templates, mixed syntax and large classes. Both comment options and changed contents at an already used path are exercised.
+
+hooks.sh compiles only Fuzz.java against the current built tree. run_driver START END emits one JSON record per case. CPB_CASE_TIMEOUT_S defaults to 30; timeout/resource records end the process so the harness can restart at the next case. CPB_FUZZ_DEBUG=1 prints generated input and exception details to stderr for diagnosis.
+
+Canonical AST types use TokenUtil names, matching the public AST printer; raw generated token numbers have no fixed assignment promise. All AST text/positions/structure, public printouts, comment maps, Checker report bytes, error counts and ordered listener events are consumed. Paths are normalized to the logical case root.
+
+Validation commands, timings, comparisons and isolated failure evidence are in ../HARDEN.json. Temporary JSONL comparison files were removed after comparison and are not expected-output fixtures. Reproduce the reported cases on either build with: bash /audit/tools/fuzz.sh 480 314159 6 7 8 9.

@@ -1,0 +1,8 @@
+{
+  "command": "native persistent worker cases 0..599, CPB_SEED=1122, after UTF-8-safe template fix",
+  "rc": 0,
+  "statuses": {
+    "ok": 600
+  },
+  "returned_error_cases": []
+}

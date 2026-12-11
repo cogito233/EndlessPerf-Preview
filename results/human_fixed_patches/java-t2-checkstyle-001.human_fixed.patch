@@ -1,0 +1,301 @@
+diff --git a/src/main/java/com/puppycrawl/tools/checkstyle/JavaParser.java b/src/main/java/com/puppycrawl/tools/checkstyle/JavaParser.java
+index 518db6a..e56c35d 100644
+--- a/src/main/java/com/puppycrawl/tools/checkstyle/JavaParser.java
++++ b/src/main/java/com/puppycrawl/tools/checkstyle/JavaParser.java
+@@ -40,6 +40,7 @@ import com.puppycrawl.tools.checkstyle.api.DetailAST;
+ import com.puppycrawl.tools.checkstyle.api.FileContents;
+ import com.puppycrawl.tools.checkstyle.api.FileText;
+ import com.puppycrawl.tools.checkstyle.api.TokenTypes;
++import com.puppycrawl.tools.checkstyle.grammar.CompositeLexerContextCache;
+ import com.puppycrawl.tools.checkstyle.grammar.java.JavaLanguageLexer;
+ import com.puppycrawl.tools.checkstyle.grammar.java.JavaLanguageParser;
+ import com.puppycrawl.tools.checkstyle.utils.ParserUtil;
+@@ -84,7 +85,9 @@ public final class JavaParser {
+         final String fullText = contents.getText().getFullText().toString();
+         final CharStream codePointCharStream = CharStreams.fromString(fullText);
+         final JavaLanguageLexer lexer = new JavaLanguageLexer(codePointCharStream, true);
++        final CompositeLexerContextCache contextCache = new CompositeLexerContextCache(lexer);
+         lexer.setCommentListener(contents);
++        lexer.setContextCache(contextCache);
+ 
+         final CommonTokenStream tokenStream = new CommonTokenStream(lexer);
+         final JavaLanguageParser parser =
+diff --git a/src/main/java/com/puppycrawl/tools/checkstyle/grammar/CompositeLexerContextCache.java b/src/main/java/com/puppycrawl/tools/checkstyle/grammar/CompositeLexerContextCache.java
+new file mode 100644
+index 0000000..2502b56
+--- /dev/null
++++ b/src/main/java/com/puppycrawl/tools/checkstyle/grammar/CompositeLexerContextCache.java
+@@ -0,0 +1,169 @@
++///////////////////////////////////////////////////////////////////////////////////////////////
++// checkstyle: Checks Java source code and other text files for adherence to a set of rules.
++// Copyright (C) 2001-2024 the original author or authors.
++//
++// This library is free software; you can redistribute it and/or
++// modify it under the terms of the GNU Lesser General Public
++// License as published by the Free Software Foundation; either
++// version 2.1 of the License, or (at your option) any later version.
++//
++// This library is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++// Lesser General Public License for more details.
++//
++// You should have received a copy of the GNU Lesser General Public
++// License along with this library; if not, write to the Free Software
++// Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
++///////////////////////////////////////////////////////////////////////////////////////////////
++
++package com.puppycrawl.tools.checkstyle.grammar;
++
++import java.util.ArrayDeque;
++import java.util.Deque;
++
++import org.antlr.v4.runtime.Lexer;
++
++/**
++ * This class is used to keep track of the lexer context to help us determine
++ * when to switch lexer modes.
++ */
++public final class CompositeLexerContextCache {
++
++    /** Stack for tracking string template contexts. */
++    private final Deque<StringTemplateContext> stringTemplateContextStack;
++
++    /** The lexer to use. */
++    private final Lexer lexer;
++
++    /**
++     * Creates a new CompositeLexerContextCache instance.
++     *
++     * @param lexer the lexer to use
++     */
++    public CompositeLexerContextCache(Lexer lexer) {
++        stringTemplateContextStack = new ArrayDeque<>();
++        this.lexer = lexer;
++    }
++
++    /**
++     * Enter a string template context.
++     *
++     * @param mode the lexer mode to enter
++     */
++    public void enterTemplateContext(int mode) {
++        final StringTemplateContext newContext =
++                new StringTemplateContext(mode, 0);
++        stringTemplateContextStack.push(newContext);
++    }
++
++    /**
++     * Exit a string template context.
++     */
++    public void exitTemplateContext() {
++        stringTemplateContextStack.pop();
++    }
++
++    /**
++     * Update the left curly brace context if we are in a string template.
++     */
++    public void updateLeftCurlyBraceContext() {
++        if (isInStringTemplateContext()) {
++            final StringTemplateContext currentContext = stringTemplateContextStack.pop();
++            final StringTemplateContext newContext = new StringTemplateContext(
++                    currentContext.getMode(),
++                    currentContext.getCurlyBraceDepth() + 1
++            );
++            stringTemplateContextStack.push(newContext);
++        }
++    }
++
++    /**
++     * Update the right curly brace context if we are in a string template.
++     */
++    public void updateRightCurlyBraceContext() {
++        if (isInStringTemplateContext()) {
++            final StringTemplateContext currentContext = stringTemplateContextStack.peek();
++            if (currentContext.getCurlyBraceDepth() == 0) {
++                // This right curly brace is the start delimiter
++                // of a template middle or end. We consume
++                // the right curly brace to be used as the first token
++                // in the appropriate lexer mode rule, enter
++                // the corresponding lexer mode, and keep consuming
++                // the rest of the template middle or end.
++                pushToModeStackWithMore(currentContext.getMode());
++            }
++            else {
++                // We've consumed a right curly brace within an embedded expression.
++                stringTemplateContextStack.pop();
++                final StringTemplateContext newContext = new StringTemplateContext(
++                        currentContext.getMode(),
++                        currentContext.getCurlyBraceDepth() - 1
++                );
++                stringTemplateContextStack.push(newContext);
++            }
++        }
++    }
++
++    /**
++     * Push a mode to the mode stack and consume more input
++     * to complete the current token.
++     *
++     * @param mode the mode to push to the mode stack
++     */
++    private void pushToModeStackWithMore(int mode) {
++        lexer.more();
++        lexer.pushMode(mode);
++    }
++
++    /**
++     * Check if we are in a string template context.
++     *
++     * @return true if we are in a string template context
++     */
++    private boolean isInStringTemplateContext() {
++        return !stringTemplateContextStack.isEmpty();
++    }
++
++    /**
++     * A class to represent the context of a string template.
++     */
++    private static final class StringTemplateContext {
++
++        /** The lexer mode of this context. */
++        private final int mode;
++
++        /** The depth of this context. */
++        private final int curlyBraceDepth;
++
++        /**
++         * Creates a new TemplateContext instance.
++         *
++         * @param mode the lexer mode of this context
++         * @param curlyBraceDepth the depth of this context
++         */
++        private StringTemplateContext(int mode, int curlyBraceDepth) {
++            this.mode = mode;
++            this.curlyBraceDepth = curlyBraceDepth;
++        }
++
++        /**
++         * Get the lexer mode of this context.
++         *
++         * @return current lexer mode
++         */
++        public int getMode() {
++            return mode;
++        }
++
++        /**
++         * Current depth of this context.
++         *
++         * @return current depth
++         */
++        public int getCurlyBraceDepth() {
++            return curlyBraceDepth;
++        }
++    }
++
++}
+diff --git a/src/main/resources/com/puppycrawl/tools/checkstyle/grammar/java/JavaLanguageLexer.g4 b/src/main/resources/com/puppycrawl/tools/checkstyle/grammar/java/JavaLanguageLexer.g4
+index ed456f6..95354f2 100644
+--- a/src/main/resources/com/puppycrawl/tools/checkstyle/grammar/java/JavaLanguageLexer.g4
++++ b/src/main/resources/com/puppycrawl/tools/checkstyle/grammar/java/JavaLanguageLexer.g4
+@@ -121,6 +121,7 @@ tokens {
+ 
+ @header {
+ import com.puppycrawl.tools.checkstyle.grammar.CommentListener;
++import com.puppycrawl.tools.checkstyle.grammar.CompositeLexerContextCache;
+ import com.puppycrawl.tools.checkstyle.grammar.CrAwareLexerSimulator;
+ }
+ 
+@@ -139,23 +140,27 @@ import com.puppycrawl.tools.checkstyle.grammar.CrAwareLexerSimulator;
+     }
+ 
+     private CommentListener commentListener = null;
++    private CompositeLexerContextCache contextCache = null;
+ 
+     /**
+      * Sets the CommentListener for the lexer.
+      *
+      * @param commentListener the commentListener to use in this lexer
+      */
+-    public void setCommentListener(CommentListener commentListener){
++    public void setCommentListener(CommentListener commentListener) {
+             this.commentListener = commentListener;
+     }
+ 
++    public void setContextCache(CompositeLexerContextCache contextCache) {
++        this.contextCache = contextCache;
++    }
++
+     /** Tracks the starting line of a block comment. */
+     int startLine = -1;
+ 
+     /** Tracks the starting column of a block comment. */
+     int startCol = -1;
+ 
+-    private int stringTemplateDepth = 0;
+ }
+ 
+ // Keywords and restricted identifiers
+@@ -251,7 +256,11 @@ CHAR_LITERAL:            '\'' (EscapeSequence | ~['\\\r\n]) '\'';
+ 
+ fragment StringFragment: (EscapeSequence | ~["\\\r\n])*;
+ 
+-STRING_LITERAL:          '"' StringFragment '"';
++STRING_LITERAL:         '"' StringFragment '"';
++
++STRING_TEMPLATE_BEGIN:  '"' StringFragment '\\' '{'
++                        { contextCache.enterTemplateContext(StringTemplate); }
++                        ;
+ 
+ TEXT_BLOCK_LITERAL_BEGIN: '"' '"' '"' -> pushMode(TextBlock);
+ 
+@@ -261,8 +270,12 @@ LITERAL_NULL:            'null';
+ 
+ LPAREN:                  '(';
+ RPAREN:                  ')';
+-LCURLY:                  '{';
+-RCURLY:                  '}';
++LCURLY:                  '{'
++                         { contextCache.updateLeftCurlyBraceContext(); }
++                         ;
++RCURLY:                  '}'
++                         { contextCache.updateRightCurlyBraceContext(); }
++                         ;
+ LBRACK:                  '[';
+ RBRACK:                  ']';
+ SEMI:                    ';';
+@@ -321,18 +334,7 @@ AT:                      '@';
+ ELLIPSIS:                '...';
+ 
+ // String templates
+-STRING_TEMPLATE_BEGIN:   '"' StringFragment '\\' '{'
+-                         {stringTemplateDepth++;}
+-                         ;
+ 
+-STRING_TEMPLATE_MID:     {stringTemplateDepth > 0}?
+-                         '}' StringFragment '\\' '{'
+-                         ;
+-
+-STRING_TEMPLATE_END:     {stringTemplateDepth > 0}?
+-                         '}' StringFragment '"'
+-                         {stringTemplateDepth--;}
+-                         ;
+ 
+ // Text block fragments
+ 
+@@ -464,3 +466,14 @@ mode TextBlock;
+     TEXT_BLOCK_LITERAL_END
+         : '"' '"' '"' -> popMode
+         ;
++
++// String template lexical mode
++mode StringTemplate;
++
++    STRING_TEMPLATE_MID: StringFragment '\\' '{'
++                         -> pushMode(DEFAULT_MODE), type(STRING_TEMPLATE_MID);
++
++
++    STRING_TEMPLATE_END: StringFragment '"'
++                         { contextCache.exitTemplateContext(); }
++                         -> popMode, type(STRING_TEMPLATE_END);

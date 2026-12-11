@@ -1,0 +1,1 @@
+stable=2400 unstable=0 missing=0 diff=2339 res=0 first_diff: 2092 2027 1729 1596 1163 1084 979 588 513 243

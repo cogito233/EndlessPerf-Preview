@@ -1,0 +1,26 @@
+{
+  "command": "bash /audit/tools/fuzz.sh 6144 20261122 0 1 31 97 1023 4095 6143",
+  "rc": 0,
+  "wall_s": 0.21044823620468378,
+  "cases": [
+    0,
+    1,
+    31,
+    97,
+    1023,
+    4095,
+    6143
+  ],
+  "all_match_chunk": true,
+  "timeout_probe": {
+    "command": [
+      "bash",
+      "-c",
+      "source /audit/out/task/fuzz/hooks.sh; CPB_SEED=20261122 CPB_CASE_TIMEOUT_S=0.000001 run_driver 123 124"
+    ],
+    "rc": 0,
+    "wall_s": 0.00765167735517025,
+    "stdout": "{\"i\":123,\"st\":\"timeout\",\"h\":\"f77d1bb58da886e3\"}\n",
+    "stderr": ""
+  }
+}

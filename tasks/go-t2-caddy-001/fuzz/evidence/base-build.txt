@@ -1,0 +1,3 @@
+variant=base applied; building
+built /work/caddy
+variant=base built

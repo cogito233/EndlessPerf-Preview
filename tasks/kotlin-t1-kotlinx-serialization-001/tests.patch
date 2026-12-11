@@ -1,0 +1,98 @@
+diff --git a/formats/json-io/commonTest/src/kotlinx/serialization/json/io/IoTests.kt b/formats/json-io/commonTest/src/kotlinx/serialization/json/io/IoTests.kt
+index cd1551df..d9720ef7 100644
+--- a/formats/json-io/commonTest/src/kotlinx/serialization/json/io/IoTests.kt
++++ b/formats/json-io/commonTest/src/kotlinx/serialization/json/io/IoTests.kt
+@@ -15,6 +15,9 @@ class IoTests {
+     @Serializable
+     data class Simple(val i: Int)
+ 
++    @Serializable
++    data class Text(val value: String)
++
+     @Test
+     fun testSurrogate() {
+         val text = "\uD83D\uDE03"
+@@ -31,6 +34,21 @@ class IoTests {
+         assertContentEquals(originalChars, readArray)
+     }
+ 
++    @Test
++    fun testMultibyteJsonString() {
++        val expected = Text("Latin-1: é, BMP: 漢, supplementary: \uD83D\uDE03")
++        val source = Buffer().apply { writeString(Json.encodeToString(expected)) }
++        assertEquals(expected, Json.decodeFromSource<Text>(source))
++    }
++
++    @Test
++    fun testMalformedUtf8() {
++        assertEquals("\uFFFD", Json.decodeFromSource<String>(jsonStringWithBytes(0xc0, 0x80)))
++        assertEquals("\uFFFD", Json.decodeFromSource<String>(jsonStringWithBytes(0xe0, 0x80, 0x80)))
++        assertFailsWith<EOFException> {
++            Json.decodeFromSource<String>(jsonStringWithBytes(0xf5))
++        }
++    }
+ 
+     @Test
+     fun testEncodingAndDecoding() {
+@@ -67,4 +85,10 @@ class IoTests {
+         assertEquals(2, decodedExplicit.size)
+         assertEquals(listOf(value1, value2), decodedExplicit)
+     }
+-}
+\ No newline at end of file
++
++    private fun jsonStringWithBytes(vararg bytes: Int): Buffer = Buffer().apply {
++        writeByte('"'.code.toByte())
++        bytes.forEach { writeByte(it.toByte()) }
++        writeByte('"'.code.toByte())
++    }
++}
+diff --git a/formats/json-okio/commonTest/src/kotlinx/serialization/json/okio/internal/OkioTests.kt b/formats/json-okio/commonTest/src/kotlinx/serialization/json/okio/internal/OkioTests.kt
+index 93df4a21..2590f3d6 100644
+--- a/formats/json-okio/commonTest/src/kotlinx/serialization/json/okio/internal/OkioTests.kt
++++ b/formats/json-okio/commonTest/src/kotlinx/serialization/json/okio/internal/OkioTests.kt
+@@ -15,6 +15,9 @@ class OkioTests {
+     @Serializable
+     data class Simple(val i: Int)
+ 
++    @Serializable
++    data class Text(val value: String)
++
+     @Test
+     fun testSurrogate() {
+         val text = "\uD83D\uDE03"
+@@ -31,6 +34,21 @@ class OkioTests {
+         assertContentEquals(originalChars, readArray)
+     }
+ 
++    @Test
++    fun testMultibyteJsonString() {
++        val expected = Text("Latin-1: é, BMP: 漢, supplementary: \uD83D\uDE03")
++        val source = Buffer().writeUtf8(Json.encodeToString(expected))
++        assertEquals(expected, Json.decodeFromBufferedSource<Text>(source))
++    }
++
++    @Test
++    fun testMalformedUtf8() {
++        assertEquals("\uFFFD", Json.decodeFromBufferedSource<String>(jsonStringWithBytes(0xc0, 0x80)))
++        assertEquals("\uFFFD", Json.decodeFromBufferedSource<String>(jsonStringWithBytes(0xe0, 0x80, 0x80)))
++        assertFailsWith<EOFException> {
++            Json.decodeFromBufferedSource<String>(jsonStringWithBytes(0xf5))
++        }
++    }
+ 
+     @Test
+     fun testEncodingAndDecoding() {
+@@ -67,4 +85,10 @@ class OkioTests {
+         assertEquals(2, decodedExplicit.size)
+         assertEquals(listOf(value1, value2), decodedExplicit)
+     }
+-}
+\ No newline at end of file
++
++    private fun jsonStringWithBytes(vararg bytes: Int): Buffer = Buffer().apply {
++        writeByte('"'.code)
++        bytes.forEach(::writeByte)
++        writeByte('"'.code)
++    }
++}

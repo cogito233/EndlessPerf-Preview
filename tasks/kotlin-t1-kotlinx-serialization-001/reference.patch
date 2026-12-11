@@ -1,0 +1,250 @@
+diff --git a/formats/json-io/commonMain/src/kotlinx/serialization/json/io/internal/IoJsonStreams.kt b/formats/json-io/commonMain/src/kotlinx/serialization/json/io/internal/IoJsonStreams.kt
+index a65716e1..4fb819f4 100644
+--- a/formats/json-io/commonMain/src/kotlinx/serialization/json/io/internal/IoJsonStreams.kt
++++ b/formats/json-io/commonMain/src/kotlinx/serialization/json/io/internal/IoJsonStreams.kt
+@@ -5,6 +5,7 @@
+ package kotlinx.serialization.json.io.internal
+ 
+ import kotlinx.io.*
++import kotlinx.io.unsafe.*
+ import kotlinx.serialization.json.internal.*
+ 
+ private const val QUOTE_CODE = '"'.code
+@@ -34,7 +35,61 @@ internal class JsonToIoStreamWriter(private val sink: Sink) : InternalJsonWriter
+     }
+ }
+ 
+-internal class IoSerialReader(private val source: Source): InternalJsonReaderCodePointImpl() {
+-    override fun exhausted(): Boolean = source.exhausted()
+-    override fun nextCodePoint(): Int = source.readCodePointValue()
++// Value added to the high UTF-16 surrogate after shifting
++private const val HIGH_SURROGATE_HEADER = 0xd800 - (0x010000 ushr 10)
++// Value added to the low UTF-16 surrogate after masking
++private const val LOW_SURROGATE_HEADER = 0xdc00
++
++@OptIn(UnsafeIoApi::class, InternalIoApi::class)
++internal class IoSerialReader(private val source: Source) : InternalJsonReader {
++    // When the last (count'th) byte is a high surrogate, we save it here and merge with the low one on the next read()
++    // \u0000 is a placeholder for "no high surrogate stored"
++    private var bufferedChar: Char = '\u0000'
++
++    final override fun read(buffer: CharArray, bufferOffset: Int, count: Int): Int {
++        var written = 0
++        if (bufferedChar != '\u0000') {
++            buffer[bufferOffset] = bufferedChar
++            bufferedChar = '\u0000'
++            written++
++        }
++
++        while (written < count) {
++            val remaining = count - written
++            // Nothing left, bail out
++            if (source.exhausted()) break
++
++            var asciiRead = 0
++            UnsafeBufferOperations.readFromHead(source.buffer) { data, start, end ->
++                val toRead = minOf(end - start, remaining)
++                while (asciiRead < toRead) {
++                    val byte = data[start + asciiRead]
++                    if (byte < 0) break // Non-ascii found, bail out
++                    buffer[bufferOffset + written + asciiRead] = byte.toInt().toChar()
++                    asciiRead++
++                }
++                asciiRead
++            }
++
++            if (asciiRead != 0) {
++                written += asciiRead
++                continue
++            }
++
++            val codePoint = source.readCodePointValue()
++            if (codePoint <= Char.MAX_VALUE.code) {
++                buffer[bufferOffset + written++] = codePoint.toChar()
++            } else {
++                buffer[bufferOffset + written++] = ((codePoint ushr 10) + HIGH_SURROGATE_HEADER).toChar()
++                val lowSurrogate = ((codePoint and 0x03ff) + LOW_SURROGATE_HEADER).toChar()
++                if (written < count) {
++                    buffer[bufferOffset + written++] = lowSurrogate
++                } else {
++                    bufferedChar = lowSurrogate
++                }
++            }
++        }
++
++        return if (written == 0) -1 else written
++    }
+ }
+diff --git a/formats/json-okio/commonMain/src/kotlinx/serialization/json/okio/internal/OkioJsonStreams.kt b/formats/json-okio/commonMain/src/kotlinx/serialization/json/okio/internal/OkioJsonStreams.kt
+index 78843cc8..3c15becd 100644
+--- a/formats/json-okio/commonMain/src/kotlinx/serialization/json/okio/internal/OkioJsonStreams.kt
++++ b/formats/json-okio/commonMain/src/kotlinx/serialization/json/okio/internal/OkioJsonStreams.kt
+@@ -33,8 +33,64 @@ internal class JsonToOkioStreamWriter(private val sink: BufferedSink) : Internal
+     }
+ }
+ 
+-internal class OkioSerialReader(private val source: BufferedSource): InternalJsonReaderCodePointImpl() {
+-    override fun exhausted(): Boolean = source.exhausted()
+-    override fun nextCodePoint(): Int = source.readUtf8CodePoint()
+-}
++// Value added to the high UTF-16 surrogate after shifting
++private const val HIGH_SURROGATE_HEADER = 0xd800 - (0x010000 ushr 10)
++// Value added to the low UTF-16 surrogate after masking
++private const val LOW_SURROGATE_HEADER = 0xdc00
++
++internal class OkioSerialReader(private val source: BufferedSource) : InternalJsonReader {
++    private val cursor = Buffer.UnsafeCursor()
++    // When the last (count'th) byte is a high surrogate, we save it here and merge with the low one on the next read()
++    // \u0000 is a placeholder for "no high surrogate stored"
++    private var bufferedChar: Char = '\u0000'
++
++    final override fun read(buffer: CharArray, bufferOffset: Int, count: Int): Int {
++        var written = 0
++         if (bufferedChar != '\u0000') {
++            buffer[bufferOffset] = bufferedChar
++            bufferedChar = '\u0000'
++            written++
++        }
++
++        while (written < count) {
++            val remaining = count - written
++            // Nothing left, bail out
++            if (source.exhausted()) break
++
++            var asciiRead = 0
++            source.buffer.readUnsafe(cursor)
++            val readableByteCount = cursor.next()
++            val data = cursor.data!!
++            val start = cursor.start
++            val toRead = minOf(readableByteCount, remaining)
++            while (asciiRead < toRead) {
++                val byte = data[start + asciiRead]
++                if (byte < 0) break // Non-ascii found, bail out
++                buffer[bufferOffset + written + asciiRead] = byte.toInt().toChar()
++                asciiRead++
++            }
++            cursor.close()
+ 
++            if (asciiRead != 0) {
++                source.skip(asciiRead.toLong())
++                written += asciiRead
++                continue
++            }
++
++            val codePoint = source.readUtf8CodePoint()
++            if (codePoint <= Char.MAX_VALUE.code) {
++                buffer[bufferOffset + written++] = codePoint.toChar()
++            } else {
++                buffer[bufferOffset + written++] = ((codePoint ushr 10) + HIGH_SURROGATE_HEADER).toChar()
++                val lowSurrogate = ((codePoint and 0x03ff) + LOW_SURROGATE_HEADER).toChar()
++                if (written < count) {
++                    buffer[bufferOffset + written++] = lowSurrogate
++                } else {
++                    bufferedChar = lowSurrogate
++                }
++            }
++        }
++
++        return if (written == 0) -1 else written
++    }
++}
+diff --git a/formats/json/api/kotlinx-serialization-json.api b/formats/json/api/kotlinx-serialization-json.api
+index 4c688705..806e981d 100644
+--- a/formats/json/api/kotlinx-serialization-json.api
++++ b/formats/json/api/kotlinx-serialization-json.api
+@@ -439,13 +439,6 @@ public abstract interface class kotlinx/serialization/json/internal/InternalJson
+ 	public abstract fun read ([CII)I
+ }
+ 
+-public abstract class kotlinx/serialization/json/internal/InternalJsonReaderCodePointImpl : kotlinx/serialization/json/internal/InternalJsonReader {
+-	public fun <init> ()V
+-	public abstract fun exhausted ()Z
+-	public abstract fun nextCodePoint ()I
+-	public final fun read ([CII)I
+-}
+-
+ public abstract interface class kotlinx/serialization/json/internal/InternalJsonWriter {
+ 	public static final field Companion Lkotlinx/serialization/json/internal/InternalJsonWriter$Companion;
+ 	public abstract fun release ()V
+diff --git a/formats/json/api/kotlinx-serialization-json.klib.api b/formats/json/api/kotlinx-serialization-json.klib.api
+index 3eacea4a..e974df38 100644
+--- a/formats/json/api/kotlinx-serialization-json.klib.api
++++ b/formats/json/api/kotlinx-serialization-json.klib.api
+@@ -123,14 +123,6 @@ abstract class <#A: kotlin/Any?> kotlinx.serialization.json/JsonTransformingSeri
+     open fun transformSerialize(kotlinx.serialization.json/JsonElement): kotlinx.serialization.json/JsonElement // kotlinx.serialization.json/JsonTransformingSerializer.transformSerialize|transformSerialize(kotlinx.serialization.json.JsonElement){}[0]
+ }
+ 
+-abstract class kotlinx.serialization.json.internal/InternalJsonReaderCodePointImpl : kotlinx.serialization.json.internal/InternalJsonReader { // kotlinx.serialization.json.internal/InternalJsonReaderCodePointImpl|null[0]
+-    constructor <init>() // kotlinx.serialization.json.internal/InternalJsonReaderCodePointImpl.<init>|<init>(){}[0]
+-
+-    abstract fun exhausted(): kotlin/Boolean // kotlinx.serialization.json.internal/InternalJsonReaderCodePointImpl.exhausted|exhausted(){}[0]
+-    abstract fun nextCodePoint(): kotlin/Int // kotlinx.serialization.json.internal/InternalJsonReaderCodePointImpl.nextCodePoint|nextCodePoint(){}[0]
+-    final fun read(kotlin/CharArray, kotlin/Int, kotlin/Int): kotlin/Int // kotlinx.serialization.json.internal/InternalJsonReaderCodePointImpl.read|read(kotlin.CharArray;kotlin.Int;kotlin.Int){}[0]
+-}
+-
+ final class kotlinx.serialization.json/JsonArray : kotlin.collections/List<kotlinx.serialization.json/JsonElement>, kotlinx.serialization.json/JsonElement { // kotlinx.serialization.json/JsonArray|null[0]
+     constructor <init>(kotlin.collections/List<kotlinx.serialization.json/JsonElement>) // kotlinx.serialization.json/JsonArray.<init>|<init>(kotlin.collections.List<kotlinx.serialization.json.JsonElement>){}[0]
+ 
+diff --git a/formats/json/commonMain/src/kotlinx/serialization/json/internal/JsonStreams.kt b/formats/json/commonMain/src/kotlinx/serialization/json/internal/JsonStreams.kt
+index 81dd4fa6..b895d547 100644
+--- a/formats/json/commonMain/src/kotlinx/serialization/json/internal/JsonStreams.kt
++++ b/formats/json/commonMain/src/kotlinx/serialization/json/internal/JsonStreams.kt
+@@ -37,58 +37,6 @@ public interface InternalJsonReader {
+     public fun read(buffer: CharArray, bufferOffset: Int, count: Int): Int
+ }
+ 
+-// Max value for a code  point placed in one Char
+-private const val SINGLE_CHAR_MAX_CODEPOINT = Char.MAX_VALUE.code
+-// Value added to the high UTF-16 surrogate after shifting
+-private const val HIGH_SURROGATE_HEADER = 0xd800 - (0x010000 ushr 10)
+-// Value added to the low UTF-16 surrogate after masking
+-private const val LOW_SURROGATE_HEADER = 0xdc00
+-
+-@JsonFriendModuleApi
+-public abstract class InternalJsonReaderCodePointImpl: InternalJsonReader {
+-    public abstract fun exhausted(): Boolean
+-    public abstract fun nextCodePoint(): Int
+-
+-    private var bufferedChar: Char? = null
+-
+-    final override fun read(buffer: CharArray, bufferOffset: Int, count: Int): Int {
+-        var i = 0
+-
+-        if (bufferedChar != null) {
+-            buffer[bufferOffset + i] = bufferedChar!!
+-            i++
+-            bufferedChar = null
+-        }
+-
+-        while (i < count && !exhausted()) {
+-            val codePoint = nextCodePoint()
+-            if (codePoint <= SINGLE_CHAR_MAX_CODEPOINT) {
+-                buffer[bufferOffset + i] = codePoint.toChar()
+-                i++
+-            } else {
+-                // an example of working with surrogates is taken from okio library with minor changes, see https://github.com/square/okio
+-                // UTF-16 high surrogate: 110110xxxxxxxxxx (10 bits)
+-                // UTF-16 low surrogate:  110111yyyyyyyyyy (10 bits)
+-                // Unicode code point:    00010000000000000000 + xxxxxxxxxxyyyyyyyyyy (21 bits)
+-                val upChar = ((codePoint ushr 10) + HIGH_SURROGATE_HEADER).toChar()
+-                val lowChar = ((codePoint and 0x03ff) + LOW_SURROGATE_HEADER).toChar()
+-
+-                buffer[bufferOffset + i] = upChar
+-                i++
+-
+-                if (i < count) {
+-                    buffer[bufferOffset + i] = lowChar
+-                    i++
+-                } else {
+-                    // if char array is full - buffer lower surrogate
+-                    bufferedChar = lowChar
+-                }
+-            }
+-        }
+-        return if (i > 0) i else -1
+-    }
+-}
+-
+ @JsonFriendModuleApi
+ public fun <T> encodeByWriter(json: Json, writer: InternalJsonWriter, serializer: SerializationStrategy<T>, value: T) {
+     val encoder = StreamingJsonEncoder(

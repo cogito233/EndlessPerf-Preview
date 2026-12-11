@@ -1,0 +1,3 @@
+variant=reference applied; building
+built /work/caddy
+variant=reference built

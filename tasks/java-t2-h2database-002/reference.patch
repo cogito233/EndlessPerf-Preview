@@ -1,0 +1,34 @@
+diff --git a/h2/src/docsrc/html/changelog.html b/h2/src/docsrc/html/changelog.html
+index 567011a3a7..6ca227f080 100644
+--- a/h2/src/docsrc/html/changelog.html
++++ b/h2/src/docsrc/html/changelog.html
+@@ -21,6 +21,7 @@ <h1>Change Log</h1>
+ 
+ <h2>Next Version (unreleased)</h2>
+ <ul>
++    <li>Issue #4501: LAZY_QUERY_EXECUTION evaluates a joined derived table again for every row</li>
+ <li>Fix ANALYZE being skipped when a query timeout is set, and handle cancellation of explicit ANALYZE statements.</li>
+     <li>Fix reading pre-2.5 transaction values during MVStore compaction and recovery</li>
+     <li>Issue #4457: Invalid chunk after abrupt shutdown preclude subsequent file space reuse</li>
+diff --git a/h2/src/main/org/h2/command/query/Select.java b/h2/src/main/org/h2/command/query/Select.java
+index eaab6c763b..46923d7100 100644
+--- a/h2/src/main/org/h2/command/query/Select.java
++++ b/h2/src/main/org/h2/command/query/Select.java
+@@ -53,6 +53,7 @@
+ import org.h2.result.SortOrder;
+ import org.h2.table.Column;
+ import org.h2.table.ColumnResolver;
++import org.h2.table.DerivedTable;
+ import org.h2.table.IndexColumn;
+ import org.h2.table.Table;
+ import org.h2.table.TableFilter;
+@@ -898,7 +899,8 @@ protected ResultInterface queryWithoutCache(long maxRows, ResultTarget target) {
+     private void disableLazyForJoinSubqueries(final TableFilter top) {
+         if (session.isLazyQueryExecution()) {
+             top.visit(f -> {
+-                if (f != top && f.getTable().getTableType() == TableType.VIEW) {
++                Table t = f.getTable();
++                if (f != top && (t.getTableType() == TableType.VIEW || t instanceof DerivedTable)) {
+                     QueryExpressionIndex idx = (QueryExpressionIndex) f.getIndex();
+                     if (idx != null && idx.getQuery() != null) {
+                         idx.getQuery().setNeverLazy(true);

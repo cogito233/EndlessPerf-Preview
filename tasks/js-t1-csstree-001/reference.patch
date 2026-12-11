@@ -1,0 +1,138 @@
+diff --git a/lib/generator/create.js b/lib/generator/create.js
+index 952428e..846ba62 100644
+--- a/lib/generator/create.js
++++ b/lib/generator/create.js
+@@ -75,24 +75,37 @@ function createMarkupGenerator(types) {
+     };
+ 
+     return function(node, enter, leave) {
++        function updatePos(str) {
++            for (var i = 0; i < str.length; i++) {
++                if (str.charCodeAt(i) === 10) { // \n
++                    line++;
++                    column = 0;
++                } else {
++                    column++;
++                }
++            }
++
++            return str;
++        }
++
+         function walk(node, buffer) {
+             var value = node.value;
+ 
+-            enter(node.node, buffer, value);
++            enter(node.node, buffer, line, column);
+ 
+             if (typeof value === 'string') {
+-                buffer += value;
++                buffer += updatePos(value);
+             } else {
+                 for (var i = 0; i < value.length; i++) {
+                     if (typeof value[i] === 'string') {
+-                        buffer += value[i];
++                        buffer += updatePos(value[i]);
+                     } else {
+                         buffer = walk(value[i], buffer);
+                     }
+                 }
+             }
+ 
+-            leave(node.node, buffer, value);
++            leave(node.node, buffer, line, column);
+ 
+             return buffer;
+         }
+@@ -105,9 +118,13 @@ function createMarkupGenerator(types) {
+         }
+ 
+         var buffer = [];
++        var line = 1;
++        var column = 0;
++
+         context.generate(function() {
+             buffer.push.apply(buffer, arguments);
+         }, node);
++
+         return walk(buffer[0], '');
+     };
+ }
+diff --git a/lib/generator/sourceMap.js b/lib/generator/sourceMap.js
+index 9ea21eb..5c97ff7 100644
+--- a/lib/generator/sourceMap.js
++++ b/lib/generator/sourceMap.js
+@@ -8,25 +8,13 @@ var trackNodes = {
+ };
+ 
+ module.exports = function generateSourceMap(generator, ast) {
+-    function updateGeneratedPos(buffer) {
+-        for (; bufferPos < buffer.length; bufferPos++) {
+-            if (buffer.charCodeAt(bufferPos) === 10) { // \n
+-                generated.line++;
+-                generated.column = 0;
+-            } else {
+-                generated.column++;
+-            }
+-        }
+-    }
+-
+     var map = new SourceMapGenerator();
+-    var bufferPos = 0;
+     var generated = {
+         line: 1,
+         column: 0
+     };
+     var original = {
+-        line: 0,
++        line: 0, // should be zero to add first mapping
+         column: 0
+     };
+     var sourceMappingActive = false;
+@@ -38,22 +26,23 @@ module.exports = function generateSourceMap(generator, ast) {
+         generated: activatedGenerated
+     };
+ 
+-    var css = generator(ast, function(node, buffer) {
++    var css = generator(ast, function(node, buffer, line, column) {
+         if (!node.loc ||
+             !node.loc.start ||
+             !trackNodes.hasOwnProperty(node.type)) {
+             return;
+         }
+ 
+-        var line = node.loc.start.line;
+-        var column = node.loc.start.column - 1;
++        var nodeLine = node.loc.start.line;
++        var nodeColumn = node.loc.start.column - 1;
+ 
+-        if (original.line !== line ||
+-            original.column !== column) {
+-            original.line = line;
+-            original.column = column;
++        if (original.line !== nodeLine ||
++            original.column !== nodeColumn) {
++            original.line = nodeLine;
++            original.column = nodeColumn;
+ 
+-            updateGeneratedPos(buffer);
++            generated.line = line;
++            generated.column = column;
+ 
+             if (sourceMappingActive) {
+                 sourceMappingActive = false;
+@@ -71,11 +60,10 @@ module.exports = function generateSourceMap(generator, ast) {
+             });
+         }
+ 
+-    }, function(node, buffer) {
++    }, function(node, buffer, line, column) {
+         if (sourceMappingActive && trackNodes.hasOwnProperty(node.type)) {
+-            updateGeneratedPos(buffer);
+-            activatedGenerated.line = generated.line;
+-            activatedGenerated.column = generated.column;
++            activatedGenerated.line = line;
++            activatedGenerated.column = column;
+         }
+     });
+ 

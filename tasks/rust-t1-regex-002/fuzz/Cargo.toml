@@ -1,0 +1,10 @@
+[package]
+name = "cpb_regex_contract_fuzz"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+regex = { path = "/work/repo" }
+regex-syntax = { path = "/work/repo/regex-syntax" }
+[profile.release]
+debug = false
+[workspace]

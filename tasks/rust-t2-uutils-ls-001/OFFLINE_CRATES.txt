@@ -1,0 +1,2 @@
+The build is offline. Every crate in the workspace's Cargo.lock is in the local registry cache, plus:
+once_cell 1.7.2, smallvec 1.6.1, memchr 2.3.4, bumpalo 3.6.1, rayon 1.5.0 (with its dependencies).

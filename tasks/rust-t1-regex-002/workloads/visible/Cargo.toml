@@ -1,0 +1,12 @@
+[package]
+name = "cpb_regex2_visible"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+regex = { path = "/work/repo" }
+
+[profile.release]
+debug = false
+
+[workspace]

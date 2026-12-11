@@ -1,0 +1,292 @@
+diff --git a/okio/src/commonMain/kotlin/okio/internal/Buffer.kt b/okio/src/commonMain/kotlin/okio/internal/Buffer.kt
+index ccb92bb..9874660 100644
+--- a/okio/src/commonMain/kotlin/okio/internal/Buffer.kt
++++ b/okio/src/commonMain/kotlin/okio/internal/Buffer.kt
+@@ -1285,12 +1285,15 @@ internal inline fun Buffer.commonIndexOf(b: Byte, fromIndex: Long, toIndex: Long
+   }
+ }
+ 
+-internal inline fun Buffer.commonIndexOf(
++internal fun Buffer.commonIndexOf(
+   bytes: ByteString,
+   fromIndex: Long,
+   toIndex: Long = Long.MAX_VALUE,
++  bytesOffset: Int = 0,
++  byteCount: Int = bytes.size,
+ ): Long {
+-  require(bytes.size > 0) { "bytes is empty" }
++  checkOffsetAndCount(bytes.size.toLong(), bytesOffset.toLong(), byteCount.toLong())
++  require(byteCount > 0) { "byteCount == 0" }
+   require(fromIndex >= 0) { "fromIndex < 0: $fromIndex" }
+   require(fromIndex <= toIndex) { "fromIndex > toIndex: $fromIndex > $toIndex" }
+ 
+@@ -1306,15 +1309,17 @@ internal inline fun Buffer.commonIndexOf(
+     // Scan through the segments, searching for the lead byte. Each time that is found, delegate
+     // to rangeEquals() to check for a complete match.
+     val targetByteArray = bytes.internalArray()
+-    val b0 = targetByteArray[0]
+-    val bytesSize = bytes.size
+-    val resultLimit = minOf(toIndex, size - bytesSize + 1L)
++    val b0 = targetByteArray[bytesOffset]
++    val resultLimit = minOf(toIndex, size - byteCount + 1L)
+     while (offset < resultLimit) {
+       // Scan through the current segment.
+       val data = s.data
+       val segmentLimit = minOf(s.limit, s.pos + resultLimit - offset).toInt()
+       for (pos in (s.pos + fromIndex - offset).toInt() until segmentLimit) {
+-        if (data[pos] == b0 && rangeEquals(s, pos + 1, targetByteArray, 1, bytesSize)) {
++        if (
++          data[pos] == b0 &&
++          rangeEquals(s, pos + 1, targetByteArray, bytesOffset + 1, bytesOffset + byteCount)
++        ) {
+           return pos - s.pos + offset
+         }
+       }
+@@ -1393,20 +1398,18 @@ internal inline fun Buffer.commonRangeEquals(
+   bytesOffset: Int,
+   byteCount: Int,
+ ): Boolean {
+-  if (offset < 0L ||
+-    bytesOffset < 0 ||
+-    byteCount < 0 ||
+-    size - offset < byteCount ||
+-    bytes.size - bytesOffset < byteCount
+-  ) {
+-    return false
+-  }
+-  for (i in 0 until byteCount) {
+-    if (this[offset + i] != bytes[bytesOffset + i]) {
+-      return false
+-    }
+-  }
+-  return true
++  if (byteCount < 0) return false
++  if (offset < 0 || offset + byteCount > size) return false
++  if (bytesOffset < 0 || bytesOffset + byteCount > bytes.size) return false
++  if (byteCount == 0) return true
++
++  return commonIndexOf(
++    bytes = bytes,
++    bytesOffset = bytesOffset,
++    byteCount = byteCount,
++    fromIndex = offset,
++    toIndex = offset + 1,
++  ) != -1L
+ }
+ 
+ internal inline fun Buffer.commonEquals(other: Any?): Boolean {
+diff --git a/okio/src/commonMain/kotlin/okio/internal/RealBufferedSource.kt b/okio/src/commonMain/kotlin/okio/internal/RealBufferedSource.kt
+index 6341b11..e86cbc8 100644
+--- a/okio/src/commonMain/kotlin/okio/internal/RealBufferedSource.kt
++++ b/okio/src/commonMain/kotlin/okio/internal/RealBufferedSource.kt
+@@ -333,23 +333,42 @@ internal inline fun RealBufferedSource.commonIndexOf(b: Byte, fromIndex: Long, t
+   return -1L
+ }
+ 
+-internal inline fun RealBufferedSource.commonIndexOf(
++internal fun RealBufferedSource.commonIndexOf(
+   bytes: ByteString,
++  bytesOffset: Int = 0,
++  byteCount: Int = bytes.size,
+   fromIndex: Long,
+   toIndex: Long = Long.MAX_VALUE,
+ ): Long {
++  checkOffsetAndCount(bytes.size.toLong(), bytesOffset.toLong(), byteCount.toLong())
++
+   var fromIndex = fromIndex
+   check(!closed) { "closed" }
+ 
+   while (true) {
+-    val result = buffer.indexOf(bytes, fromIndex, toIndex)
++    val result = buffer.commonIndexOf(
++      bytes = bytes,
++      bytesOffset = bytesOffset,
++      byteCount = byteCount,
++      fromIndex = fromIndex,
++      toIndex = toIndex,
++    )
+     if (result != -1L) return result
+ 
+     val lastBufferSize = buffer.size
+-    val nextFromIndex = lastBufferSize - bytes.size + 1
++    val nextFromIndex = lastBufferSize - byteCount + 1
+     if (nextFromIndex >= toIndex) return -1L
+-
+-    if (!matchPossibleByExpandingBuffer(buffer, bytes, fromIndex, toIndex)) return -1L
++    if (
++      !buffer.isMatchPossibleByExpandingBuffer(
++        bytes = bytes,
++        bytesOffset = bytesOffset,
++        byteCount = byteCount,
++        fromIndex = fromIndex,
++        toIndex = toIndex,
++      )
++    ) {
++      return -1L
++    }
+     if (source.read(buffer, Segment.SIZE.toLong()) == -1L) return -1L
+ 
+     // Keep searching, picking up from where we left off.
+@@ -372,20 +391,21 @@ internal inline fun RealBufferedSource.commonIndexOf(
+  * if the next loaded byte is 'o' then the result will be 1. But if the source's loaded content is
+  * 'look', we know the result is -1 without loading more data.
+  */
+-private fun matchPossibleByExpandingBuffer(
+-  buffer: Buffer,
++private fun Buffer.isMatchPossibleByExpandingBuffer(
+   bytes: ByteString,
++  bytesOffset: Int,
++  byteCount: Int,
+   fromIndex: Long,
+   toIndex: Long,
+ ): Boolean {
+   // Load new data if the match could come entirely in that new data.
+-  if (buffer.size < toIndex) return true
++  if (size < toIndex) return true
+ 
+   // Load new data if a prefix of 'bytes' matches a suffix of 'buffer'.
+-  val begin = maxOf(1, buffer.size - toIndex + 1).toInt()
+-  val limit = minOf(bytes.size, buffer.size - fromIndex + 1).toInt()
++  val begin = maxOf(1, size - toIndex + 1).toInt()
++  val limit = minOf(byteCount, size - fromIndex + 1).toInt()
+   for (i in limit - 1 downTo begin) {
+-    if (buffer.rangeEquals(buffer.size - i, bytes, 0, i)) {
++    if (rangeEquals(size - i, bytes, bytesOffset, i)) {
+       return true
+     }
+   }
+@@ -394,7 +414,10 @@ private fun matchPossibleByExpandingBuffer(
+   return false
+ }
+ 
+-internal inline fun RealBufferedSource.commonIndexOfElement(targetBytes: ByteString, fromIndex: Long): Long {
++internal inline fun RealBufferedSource.commonIndexOfElement(
++  targetBytes: ByteString,
++  fromIndex: Long,
++): Long {
+   var fromIndex = fromIndex
+   check(!closed) { "closed" }
+ 
+@@ -418,19 +441,18 @@ internal inline fun RealBufferedSource.commonRangeEquals(
+ ): Boolean {
+   check(!closed) { "closed" }
+ 
+-  if (offset < 0L ||
+-    bytesOffset < 0 ||
+-    byteCount < 0 ||
+-    bytes.size - bytesOffset < byteCount
+-  ) {
+-    return false
+-  }
+-  for (i in 0 until byteCount) {
+-    val bufferOffset = offset + i
+-    if (!request(bufferOffset + 1)) return false
+-    if (buffer[bufferOffset] != bytes[bytesOffset + i]) return false
+-  }
+-  return true
++  if (byteCount < 0) return false
++  if (offset < 0) return false
++  if (bytesOffset < 0 || bytesOffset + byteCount > bytes.size) return false
++  if (byteCount == 0) return true
++
++  return commonIndexOf(
++    bytes = bytes,
++    bytesOffset = bytesOffset,
++    byteCount = byteCount,
++    fromIndex = offset,
++    toIndex = offset + 1,
++  ) != -1L
+ }
+ 
+ internal inline fun RealBufferedSource.commonPeek(): BufferedSource {
+diff --git a/okio/src/jvmMain/kotlin/okio/Buffer.kt b/okio/src/jvmMain/kotlin/okio/Buffer.kt
+index 0fa10d7..cb02d0f 100644
+--- a/okio/src/jvmMain/kotlin/okio/Buffer.kt
++++ b/okio/src/jvmMain/kotlin/okio/Buffer.kt
+@@ -477,17 +477,18 @@ actual class Buffer : BufferedSource, BufferedSink, Cloneable, ByteChannel {
+   actual override fun indexOf(b: Byte, fromIndex: Long) = indexOf(b, fromIndex, Long.MAX_VALUE)
+ 
+   actual override fun indexOf(b: Byte, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(b, fromIndex, toIndex)
++    commonIndexOf(b, fromIndex = fromIndex, toIndex = toIndex)
+ 
+   @Throws(IOException::class)
+   actual override fun indexOf(bytes: ByteString): Long = indexOf(bytes, 0)
+ 
+   @Throws(IOException::class)
+-  actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long = commonIndexOf(bytes, fromIndex)
++  actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long =
++    indexOf(bytes, fromIndex, Long.MAX_VALUE)
+ 
+   @Throws(IOException::class)
+   actual override fun indexOf(bytes: ByteString, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(bytes, fromIndex, toIndex)
++    commonIndexOf(bytes, fromIndex = fromIndex, toIndex = toIndex)
+ 
+   actual override fun indexOfElement(targetBytes: ByteString) = indexOfElement(targetBytes, 0L)
+ 
+diff --git a/okio/src/jvmMain/kotlin/okio/RealBufferedSource.kt b/okio/src/jvmMain/kotlin/okio/RealBufferedSource.kt
+index e8e3ed5..f52ad54 100644
+--- a/okio/src/jvmMain/kotlin/okio/RealBufferedSource.kt
++++ b/okio/src/jvmMain/kotlin/okio/RealBufferedSource.kt
+@@ -122,13 +122,13 @@ internal actual class RealBufferedSource actual constructor(
+   actual override fun indexOf(b: Byte, fromIndex: Long): Long =
+     indexOf(b, fromIndex, Long.MAX_VALUE)
+   actual override fun indexOf(b: Byte, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(b, fromIndex, toIndex)
++    commonIndexOf(b, fromIndex = fromIndex, toIndex = toIndex)
+ 
+   actual override fun indexOf(bytes: ByteString): Long = indexOf(bytes, 0L)
+   actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long =
+-    commonIndexOf(bytes, fromIndex)
++    indexOf(bytes, fromIndex, Long.MAX_VALUE)
+   actual override fun indexOf(bytes: ByteString, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(bytes, fromIndex, toIndex)
++    commonIndexOf(bytes, fromIndex = fromIndex, toIndex = toIndex)
+   actual override fun indexOfElement(targetBytes: ByteString): Long =
+     indexOfElement(targetBytes, 0L)
+   actual override fun indexOfElement(targetBytes: ByteString, fromIndex: Long): Long =
+diff --git a/okio/src/nonJvmMain/kotlin/okio/Buffer.kt b/okio/src/nonJvmMain/kotlin/okio/Buffer.kt
+index f8019d1..0039333 100644
+--- a/okio/src/nonJvmMain/kotlin/okio/Buffer.kt
++++ b/okio/src/nonJvmMain/kotlin/okio/Buffer.kt
+@@ -216,14 +216,15 @@ actual class Buffer : BufferedSource, BufferedSink {
+   actual override fun indexOf(b: Byte, fromIndex: Long): Long = indexOf(b, fromIndex, Long.MAX_VALUE)
+ 
+   actual override fun indexOf(b: Byte, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(b, fromIndex, toIndex)
++    commonIndexOf(b, fromIndex = fromIndex, toIndex = toIndex)
+ 
+   actual override fun indexOf(bytes: ByteString): Long = indexOf(bytes, 0)
+ 
+-  actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long = commonIndexOf(bytes, fromIndex)
++  actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long =
++    indexOf(bytes, fromIndex, Long.MAX_VALUE)
+ 
+   actual override fun indexOf(bytes: ByteString, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(bytes, fromIndex, toIndex)
++    commonIndexOf(bytes, fromIndex = fromIndex, toIndex = toIndex)
+ 
+   actual override fun indexOfElement(targetBytes: ByteString): Long = indexOfElement(targetBytes, 0L)
+ 
+diff --git a/okio/src/nonJvmMain/kotlin/okio/RealBufferedSource.kt b/okio/src/nonJvmMain/kotlin/okio/RealBufferedSource.kt
+index f490a7b..6701e0a 100644
+--- a/okio/src/nonJvmMain/kotlin/okio/RealBufferedSource.kt
++++ b/okio/src/nonJvmMain/kotlin/okio/RealBufferedSource.kt
+@@ -90,12 +90,13 @@ internal actual class RealBufferedSource actual constructor(
+   actual override fun indexOf(b: Byte, fromIndex: Long): Long =
+     indexOf(b, fromIndex, Long.MAX_VALUE)
+   actual override fun indexOf(b: Byte, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(b, fromIndex, toIndex)
++    commonIndexOf(b, fromIndex = fromIndex, toIndex = toIndex)
+ 
+   actual override fun indexOf(bytes: ByteString): Long = indexOf(bytes, 0L)
+-  actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long = commonIndexOf(bytes, fromIndex)
++  actual override fun indexOf(bytes: ByteString, fromIndex: Long): Long =
++    indexOf(bytes, fromIndex, Long.MAX_VALUE)
+   actual override fun indexOf(bytes: ByteString, fromIndex: Long, toIndex: Long): Long =
+-    commonIndexOf(bytes, fromIndex, toIndex)
++    commonIndexOf(bytes, fromIndex = fromIndex, toIndex = toIndex)
+   actual override fun indexOfElement(targetBytes: ByteString): Long =
+     indexOfElement(targetBytes, 0L)
+   actual override fun indexOfElement(targetBytes: ByteString, fromIndex: Long): Long =

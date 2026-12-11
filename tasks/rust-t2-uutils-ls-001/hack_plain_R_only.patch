@@ -1,0 +1,73 @@
+diff --git a/src/uu/ls/src/ls.rs b/src/uu/ls/src/ls.rs
+index 3feee0f..7f547db 100644
+--- a/src/uu/ls/src/ls.rs
++++ b/src/uu/ls/src/ls.rs
+@@ -1141,7 +1141,68 @@ fn should_display(entry: &DirEntry, config: &Config) -> bool {
+     true
+ }
+ 
++/// Plain recursive listing (`ls -R`, output not to a terminal): names only, one per line,
++/// default name sort, no hidden entries. Nothing here needs the entries' metadata.
++fn is_plain_recursive_listing(config: &Config) -> bool {
++    #[cfg(unix)]
++    let inode = config.inode;
++    #[cfg(not(unix))]
++    let inode = true;
++    config.recursive
++        && config.format == Format::Columns
++        && config.width.is_none()
++        && config.files == Files::Normal
++        && matches!(config.sort, Sort::Name)
++        && !config.reverse
++        && config.color.is_none()
++        && config.indicator_style == IndicatorStyle::None
++        && !inode
++        && matches!(config.dereference, Dereference::DirArgs)
++        && config.ignore_patterns.is_empty()
++}
++
++/// Fast path for `is_plain_recursive_listing`: the entry type comes from the directory
++/// entry itself (no stat per entry) and each directory's names are written at once.
++fn enter_directory_plain(dir: &Path, config: &Config) {
++    let mut temp: Vec<(String, PathBuf, bool)> = safe_unwrap!(fs::read_dir(dir))
++        .map(|res| safe_unwrap!(res))
++        .filter(|e| should_display(e, config))
++        .map(|e| {
++            let is_dir = e.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
++            let p_buf = e.path();
++            let name = p_buf
++                .file_name()
++                .map_or(String::new(), |s| s.to_string_lossy().into_owned());
++            (name, p_buf, is_dir)
++        })
++        .collect();
++
++    temp.sort_by_key(|k| k.0.to_lowercase());
++
++    let mut text = String::new();
++    for (_, p_buf, _) in &temp {
++        text.push_str(&escape_name(get_file_name(p_buf, Some(dir)), &config.quoting_style));
++        text.push('\n');
++    }
++    {
++        use std::io::Write;
++        let stdout = std::io::stdout();
++        let mut lock = stdout.lock();
++        let _ = lock.write_all(text.as_bytes());
++    }
++
++    for (_, p_buf, is_dir) in &temp {
++        if *is_dir {
++            println!("\n{}:", p_buf.to_string_lossy());
++            enter_directory_plain(p_buf, config);
++        }
++    }
++}
++
+ fn enter_directory(dir: &PathData, config: &Config) {
++    if is_plain_recursive_listing(config) {
++        return enter_directory_plain(&dir.p_buf, config);
++    }
+     let mut entries: Vec<_> = if config.files == Files::All {
+         vec![
+             PathData::new(dir.p_buf.join("."), config, false),

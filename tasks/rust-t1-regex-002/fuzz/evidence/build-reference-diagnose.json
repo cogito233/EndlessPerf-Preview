@@ -1,0 +1,7 @@
+{
+  "command": "PATH=/usr/local/cargo/bin:$PATH bash /audit/variant.sh reference (isolate all eight differences and public-API reduction)",
+  "rc": 0,
+  "wall_s": 15.506814295426011,
+  "stdout": "",
+  "stderr": "variant=reference applied; building\n   Compiling regex-syntax v0.8.10 (/work/repo/regex-syntax)\n   Compiling regex-automata v0.4.14 (/work/repo/regex-automata)\n   Compiling regex v1.12.3 (/work/repo)\n    Finished `release` profile [optimized + debuginfo] target(s) in 8.77s\nvariant=reference built\n"
+}

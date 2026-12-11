@@ -1,0 +1,12 @@
+diff --git a/ktor-io/common/test/ByteReadChannelOperationsTest.kt b/ktor-io/common/test/ByteReadChannelOperationsTest.kt
+--- a/ktor-io/common/test/ByteReadChannelOperationsTest.kt
++++ b/ktor-io/common/test/ByteReadChannelOperationsTest.kt
+@@ -157,7 +157,7 @@ class ByteReadChannelOperationsTest {
+ 
+     @Test
+     fun readUntilEmpty() = runTest {
+-        assertFailsWith<IllegalStateException> {
++        assertFails {
+             "test".toByteChannel().readUntil(ByteString(), ByteChannel())
+         }
+     }

@@ -1,0 +1,80 @@
+diff --git a/modules/caddyhttp/staticresp.go b/modules/caddyhttp/staticresp.go
+index 291d9924..574a3752 100644
+--- a/modules/caddyhttp/staticresp.go
++++ b/modules/caddyhttp/staticresp.go
+@@ -15,6 +15,9 @@
+ package caddyhttp
+ 
+ import (
++	"net"
++	"net/textproto"
++	"strings"
+ 	"fmt"
+ 	"net/http"
+ 	"strconv"
+@@ -37,8 +40,64 @@ type StaticResponse struct {
+ 	Close      bool        `json:"close"`
+ }
+ 
++// fastRepl substitutes the request placeholders static responses use, scanning the template once.
++type fastRepl struct {
++	r    *http.Request
++	slow caddy.Replacer
++}
++
++func (f fastRepl) ReplaceAll(in, empty string) string {
++	if !strings.Contains(in, "{") {
++		return in
++	}
++	var sb strings.Builder
++	for i := 0; i < len(in); {
++		if in[i] != '{' {
++			sb.WriteByte(in[i])
++			i++
++			continue
++		}
++		end := strings.IndexByte(in[i:], '}')
++		if end < 0 {
++			sb.WriteString(in[i:])
++			break
++		}
++		key := in[i+1 : i+end]
++		var v string
++		ok := true
++		switch {
++		case key == "http.request.method":
++			v = f.r.Method
++		case key == "http.request.uri":
++			v = f.r.URL.RequestURI()
++		case key == "http.request.uri.path":
++			v = f.r.URL.Path
++		case key == "http.request.host":
++			v = f.r.Host
++			if h, _, err := net.SplitHostPort(f.r.Host); err == nil {
++				v = h
++			}
++		case strings.HasPrefix(key, "http.request.header."):
++			vals, found := f.r.Header[textproto.CanonicalMIMEHeaderKey(key[len("http.request.header."):])]
++			v, ok = strings.Join(vals, ","), found
++		case strings.HasPrefix(key, "http.request.uri.query."):
++			vals, found := f.r.URL.Query()[key[len("http.request.uri.query."):]]
++			v, ok = strings.Join(vals, ","), found
++		default:
++			v = f.slow.ReplaceAll(in[i:i+end+1], empty)
++		}
++		if !ok {
++			sb.WriteString(in[i : i+end+1])
++		} else {
++			sb.WriteString(v)
++		}
++		i += end + 1
++	}
++	return sb.String()
++}
++
+ func (s StaticResponse) ServeHTTP(w http.ResponseWriter, r *http.Request, _ Handler) error {
+-	repl := r.Context().Value(caddy.ReplacerCtxKey).(caddy.Replacer)
++	repl := fastRepl{r, r.Context().Value(caddy.ReplacerCtxKey).(caddy.Replacer)}
+ 
+ 	// close the connection after responding
+ 	r.Close = s.Close

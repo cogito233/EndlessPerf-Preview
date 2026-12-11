@@ -1,0 +1,8 @@
+<Project>
+  <!-- PolyPerf slice: no repo-wide dotnet/runtime props; keep builds deterministic and offline-friendly. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <SignAssembly>false</SignAssembly>
+  </PropertyGroup>
+</Project>

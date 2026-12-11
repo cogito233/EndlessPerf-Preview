@@ -1,0 +1,12 @@
+{
+  "command": [
+    "bash",
+    "/audit/tools/fuzz.sh",
+    "600",
+    "1122"
+  ],
+  "rc": 0,
+  "wall_s": 3.8879239819943905,
+  "stderr": "",
+  "lines": 601
+}

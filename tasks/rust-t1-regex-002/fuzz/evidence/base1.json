@@ -1,0 +1,20 @@
+{
+  "command": [
+    "bash",
+    "/audit/tools/fuzz.sh",
+    "48000",
+    "1122"
+  ],
+  "cpu": 96,
+  "rc": 0,
+  "wall_s": 218.4555058563128,
+  "cases": 48000,
+  "statuses": {
+    "ok": 48000
+  },
+  "end": {
+    "end": 1,
+    "capped": 0
+  },
+  "stderr": ""
+}

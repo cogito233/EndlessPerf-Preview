@@ -1,0 +1,7 @@
+{
+  "command": "PATH=/usr/local/cargo/bin:$PATH bash /audit/variant.sh base",
+  "rc": 0,
+  "wall_s": 0.3685150947421789,
+  "stdout": "",
+  "stderr": "variant=base applied; building\n    Finished `release` profile [optimized + debuginfo] target(s) in 0.05s\nvariant=base built\n"
+}

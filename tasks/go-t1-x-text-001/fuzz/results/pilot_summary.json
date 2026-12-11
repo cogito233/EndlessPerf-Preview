@@ -1,0 +1,16 @@
+{
+  "command": "bash /audit/tools/fuzz.sh 256 20261122 > fuzz/results/pilot_base.jsonl",
+  "rc": 0,
+  "wall_s": 8.235721495002508,
+  "statuses": {
+    "ok": 256,
+    "uncaught": 0,
+    "timeout": 0,
+    "resource": 0,
+    "crash": 0
+  },
+  "end": {
+    "end": 1,
+    "capped": 0
+  }
+}

@@ -1,0 +1,124 @@
+diff --git a/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt b/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt
+index 5e2108a..4ede64e 100644
+--- a/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt
++++ b/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt
+@@ -559,6 +559,7 @@ public fun ByteChannel.rethrowCloseCauseIfNeeded() {
+  * @return The number of bytes read, not including the search string.
+  * @throws IOException If the limit is exceeded or the byteString is not found and ignoreMissing is false.
+  */
++@OptIn(InternalAPI::class, InternalIoApi::class)
+ public suspend fun ByteReadChannel.readUntil(
+     matchString: ByteString,
+     writeChannel: ByteWriteChannel,
+@@ -568,48 +569,54 @@ public suspend fun ByteReadChannel.readUntil(
+     check(matchString.size > 0) {
+         "Empty match string not permitted for readUntil"
+     }
+-    val partialMatchTable = buildPartialMatchTable(matchString)
+-    var matchIndex = 0
+-    val matchBuffer = ByteArray(matchString.size)
+     var rc = 0L
+ 
+-    suspend fun appendPartialMatch() {
+-        writeChannel.writeFully(matchBuffer, 0, matchIndex)
+-        rc += matchIndex
+-        matchIndex = 0
+-    }
++    val first = matchString[0]
++    val matchSize = matchString.size.toLong()
+ 
+-    fun resetPartialMatch(byte: Byte) {
+-        while (matchIndex > 0 && byte != matchString[matchIndex]) {
+-            matchIndex = partialMatchTable[matchIndex - 1]
++    fun checkLimit(extra: Long) {
++        if (rc + extra > limit) {
++            throw IOException("Limit of $limit bytes exceeded while scanning for \"${matchString.decodeToString()}\"")
+         }
+     }
+ 
+-    while (!isClosedForRead) {
+-        val byte = readByte()
+-
+-        if (matchIndex > 0 && byte != matchString[matchIndex]) {
+-            appendPartialMatch()
+-            resetPartialMatch(byte)
+-        }
+-
+-        if (byte == matchString[matchIndex]) {
+-            matchBuffer[matchIndex] = byte
+-            if (++matchIndex == matchString.size) {
++    // Fast path: look for the delimiter in the bytes buffered right now and move everything else in bulk.
++    while (true) {
++        if (readBuffer.exhausted() && !awaitContent()) break
++        val input = readBuffer.buffer
++        while (!input.exhausted()) {
++            val index = input.indexOf(first)
++            if (index < 0) {
++                val count = input.size
++                checkLimit(count)
++                writeChannel.writeBuffer.write(input, count)
++                rc += count
++                break
++            }
++            if (index > 0) {
++                checkLimit(index)
++                writeChannel.writeBuffer.write(input, index)
++                rc += index
++            }
++            var matched = input.size >= matchSize
++            var i = 1
++            while (matched && i < matchString.size) {
++                if (input[i.toLong()] != matchString[i]) matched = false
++                i++
++            }
++            if (matched) {
++                input.skip(matchSize)
++                writeChannel.flushIfNeeded()
+                 return rc
+             }
+-        } else {
+-            writeChannel.writeByte(byte)
+-            rc++
+-        }
+-
+-        if (rc > limit) {
+-            throw IOException("Limit of $limit bytes exceeded while scanning for \"${matchString.decodeToString()}\"")
++            checkLimit(1)
++            writeChannel.writeBuffer.write(input, 1)
++            rc += 1
+         }
++        writeChannel.flushIfNeeded()
+     }
+ 
+     if (ignoreMissing) {
+-        appendPartialMatch()
+         writeChannel.flush()
+         return rc
+     }
+@@ -617,26 +624,6 @@ public suspend fun ByteReadChannel.readUntil(
+     throw IOException("Expected \"${matchString.toSingleLineString()}\" but encountered end of input")
+ }
+ 
+-/**
+- * Helper function to build the partial match table (also known as "longest prefix suffix" table)
+- */
+-private fun buildPartialMatchTable(byteString: ByteString): IntArray {
+-    val table = IntArray(byteString.size)
+-    var j = 0
+-
+-    for (i in 1 until byteString.size) {
+-        while (j > 0 && byteString[i] != byteString[j]) {
+-            j = table[j - 1]
+-        }
+-        if (byteString[i] == byteString[j]) {
+-            j++
+-        }
+-        table[i] = j
+-    }
+-
+-    return table
+-}
+-
+ // Used in formatting errors
+ private fun ByteString.toSingleLineString() =
+     decodeToString().replace("\n", "\\n")

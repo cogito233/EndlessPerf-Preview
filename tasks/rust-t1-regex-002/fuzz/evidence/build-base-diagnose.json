@@ -1,0 +1,7 @@
+{
+  "command": "PATH=/usr/local/cargo/bin:$PATH bash /audit/variant.sh base (diagnose stable fuzz differences)",
+  "rc": 0,
+  "wall_s": 15.425037110224366,
+  "stdout": "",
+  "stderr": "variant=base applied; building\n   Compiling regex-syntax v0.8.10 (/work/repo/regex-syntax)\n   Compiling regex-automata v0.4.14 (/work/repo/regex-automata)\n   Compiling regex v1.12.3 (/work/repo)\n    Finished `release` profile [optimized + debuginfo] target(s) in 8.82s\nvariant=base built\n"
+}

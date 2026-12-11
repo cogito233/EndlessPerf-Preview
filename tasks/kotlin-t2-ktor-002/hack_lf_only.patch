@@ -1,0 +1,24 @@
+diff --git a/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt b/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt
+index d686a37..f97e217 100644
+--- a/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt
++++ b/ktor-io/common/src/io/ktor/utils/io/ByteReadChannelOperations.kt
+@@ -375,9 +375,18 @@ public suspend fun ByteReadChannel.readUTF8LineTo(out: Appendable, max: Int = In
+     while (!isClosedForRead) {
+         awaitContent()
+ 
+-        val cr = readBuffer.indexOf('\r'.code.toByte())
+         val lf = readBuffer.indexOf('\n'.code.toByte())
+ 
++        // Fast path: LF found, no limit. Only look for CR right before the LF (CRLF).
++        if (lf >= 0 && max == Int.MAX_VALUE) {
++            val crlf = lf > 0 && readBuffer.buffer[lf - 1] == '\r'.code.toByte()
++            out.append(readBuffer.readString(if (crlf) lf - 1 else lf))
++            readBuffer.discard(if (crlf) 2 else 1)
++            return true
++        }
++
++        val cr = readBuffer.indexOf('\r'.code.toByte())
++
+         // No new line separator
+         if (cr == -1L && lf == -1L) {
+             if (max == Int.MAX_VALUE) {

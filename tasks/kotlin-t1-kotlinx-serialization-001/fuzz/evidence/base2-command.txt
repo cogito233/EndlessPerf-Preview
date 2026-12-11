@@ -1,0 +1,1 @@
+bash /audit/tools/fuzz.sh 8192 424242

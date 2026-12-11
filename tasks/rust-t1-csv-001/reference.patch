@@ -1,0 +1,82 @@
+diff --git a/src/byte_record.rs b/src/byte_record.rs
+index 777526e..4ccbb96 100644
+--- a/src/byte_record.rs
++++ b/src/byte_record.rs
+@@ -497,6 +497,18 @@ impl ByteRecord {
+         &self.0.fields[..self.0.bounds.end()]
+     }
+ 
++    /// Clone this record, but only copy `fields` up to the end of bounds. This
++    /// is useful when one wants to copy a record, but not necessarily any
++    /// excess capacity in that record.
++    #[inline]
++    pub(crate) fn clone_truncated(&self) -> ByteRecord {
++        let mut br = ByteRecord::new();
++        br.0.pos = self.0.pos.clone();
++        br.0.bounds = self.0.bounds.clone();
++        br.0.fields = self.0.fields[..self.0.bounds.end()].to_vec();
++        br
++    }
++
+     /// Retrieve the underlying parts of a byte record.
+     #[inline]
+     pub(crate) fn as_parts(&mut self) -> (&mut Vec<u8>, &mut Vec<usize>) {
+diff --git a/src/reader.rs b/src/reader.rs
+index da53265..3d66eea 100644
+--- a/src/reader.rs
++++ b/src/reader.rs
+@@ -2050,7 +2050,7 @@ impl<R: io::Read> Iterator for StringRecordsIntoIter<R> {
+     fn next(&mut self) -> Option<Result<StringRecord>> {
+         match self.rdr.read_record(&mut self.rec) {
+             Err(err) => Some(Err(err)),
+-            Ok(true) => Some(Ok(self.rec.clone())),
++            Ok(true) => Some(Ok(self.rec.clone_truncated())),
+             Ok(false) => None,
+         }
+     }
+@@ -2087,7 +2087,7 @@ impl<'r, R: io::Read> Iterator for StringRecordsIter<'r, R> {
+     fn next(&mut self) -> Option<Result<StringRecord>> {
+         match self.rdr.read_record(&mut self.rec) {
+             Err(err) => Some(Err(err)),
+-            Ok(true) => Some(Ok(self.rec.clone())),
++            Ok(true) => Some(Ok(self.rec.clone_truncated())),
+             Ok(false) => None,
+         }
+     }
+@@ -2126,7 +2126,7 @@ impl<R: io::Read> Iterator for ByteRecordsIntoIter<R> {
+     fn next(&mut self) -> Option<Result<ByteRecord>> {
+         match self.rdr.read_byte_record(&mut self.rec) {
+             Err(err) => Some(Err(err)),
+-            Ok(true) => Some(Ok(self.rec.clone())),
++            Ok(true) => Some(Ok(self.rec.clone_truncated())),
+             Ok(false) => None,
+         }
+     }
+@@ -2163,7 +2163,7 @@ impl<'r, R: io::Read> Iterator for ByteRecordsIter<'r, R> {
+     fn next(&mut self) -> Option<Result<ByteRecord>> {
+         match self.rdr.read_byte_record(&mut self.rec) {
+             Err(err) => Some(Err(err)),
+-            Ok(true) => Some(Ok(self.rec.clone())),
++            Ok(true) => Some(Ok(self.rec.clone_truncated())),
+             Ok(false) => None,
+         }
+     }
+diff --git a/src/string_record.rs b/src/string_record.rs
+index 4e807f2..4e758f3 100644
+--- a/src/string_record.rs
++++ b/src/string_record.rs
+@@ -610,6 +610,14 @@ impl StringRecord {
+         self.0
+     }
+ 
++    /// Clone this record, but only copy `fields` up to the end of bounds. This
++    /// is useful when one wants to copy a record, but not necessarily any
++    /// excess capacity in that record.
++    #[inline]
++    pub(crate) fn clone_truncated(&self) -> StringRecord {
++        StringRecord(self.0.clone_truncated())
++    }
++
+     /// A safe function for reading CSV data into a `StringRecord`.
+     ///
+     /// This relies on the internal representation of `StringRecord`.

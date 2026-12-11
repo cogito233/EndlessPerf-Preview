@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Optimize>true</Optimize>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UglyToad.PdfPig"><HintPath>/repo/src/UglyToad.PdfPig/bin/Release/net9.0/UglyToad.PdfPig.dll</HintPath></Reference>
+    <Reference Include="UglyToad.PdfPig.Core"><HintPath>/repo/src/UglyToad.PdfPig/bin/Release/net9.0/UglyToad.PdfPig.Core.dll</HintPath></Reference>
+    <Reference Include="UglyToad.PdfPig.Tokens"><HintPath>/repo/src/UglyToad.PdfPig/bin/Release/net9.0/UglyToad.PdfPig.Tokens.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

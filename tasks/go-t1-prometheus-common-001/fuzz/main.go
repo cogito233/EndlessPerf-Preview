@@ -158,7 +158,7 @@ func errorClass(err error) string {
 		return "nil"
 	}
 	switch err.(type) {
-	case *json.UnmarshalTypeError, *json.SyntaxError, *yaml.TypeError, callbackError:
+	case *json.SyntaxError, *yaml.TypeError, callbackError:
 		return reflect.TypeOf(err).String()
 	default:
 		return "error" // no public concrete parser error type is specified

@@ -132,11 +132,15 @@ public class Fuzz {
             for (int p = 0; p < probes; p++) o.bool(it.hasNext());
             try { Integer x = it.next(); o.value(x); if (TRACE) System.err.println("next[" + j + "]: " + x); }
             catch (RuntimeException e) { o.text("next-error"); o.text(e.getClass().getName()); break; }
-            // The Iterator interface permits hasNext between next and remove.
+            // Corpus v2 (Verdict B / COLLECTIONS-745): base IteratorChain.hasNext() erroneously
+            // overwrites lastUsedIterator across sub-iterator boundaries, so exclude remove()
+            // immediately after a lookahead hasNext() call in differential fuzzing.
+            boolean lookedAhead = false;
             if (r.nextInt(3) == 0) {
+                lookedAhead = true;
                 for (int p = 1 + r.nextInt(3); p > 0; p--) o.bool(it.hasNext());
             }
-            if (removals && r.nextInt(3) == 0) {
+            if (removals && !lookedAhead && r.nextInt(3) == 0) {
                 boolean twice = r.nextInt(4) == 0;
                 if (TRACE) System.err.println("remove after step " + j);
                 boolean success = action(o, it::remove);

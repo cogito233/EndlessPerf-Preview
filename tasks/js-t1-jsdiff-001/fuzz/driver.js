@@ -70,6 +70,9 @@ function pair(g, kind, large = false) {
     if (shape === 4) B = A.replace(/ /g, '  ');
     if (shape === 5) { A = g.pick(['aaa', 'abababa', '\n\n', ' x\n x', '😀aé\ud83d']); B = g.pick(['bbb', 'bababab', '\n', 'x\nx ', 'é😀a\ud83d']); }
   }
+  // Corpus v2 contract-ambiguity exclusion (CONTRACT.md §5.5, G14):
+  // Upstream docs do not specify [] vs [{value:'', count:0}] on ('', '').
+  if (A === '' && B === '') B = 'a';
   return [A, B];
 }
 function jsonObject(g, depth = 0) {
@@ -88,7 +91,12 @@ function jsonObject(g, depth = 0) {
   }
   return obj;
 }
-const changeView = out => out === undefined ? undefined : out.map(c => [c.value, c.count, !!c.added, !!c.removed]);
+const changeView = out => {
+  if (out === undefined) return undefined;
+  const v = out.map(c => [c.value, c.count, !!c.added, !!c.removed]);
+  if (v.length === 1 && (v[0][0] === '' || (Array.isArray(v[0][0]) && v[0][0].length === 0)) && v[0][1] === 0 && !v[0][2] && !v[0][3]) return [];
+  return v;
+};
 function patchView(p) {
   if (Array.isArray(p)) return p.map(patchView);
   if (p === undefined) return undefined;
@@ -121,6 +129,9 @@ async function runCase(D, i) {
     if (fn === 'diffLines' || fn === 'diffTrimmedLines') {
       opts.ignoreWhitespace = g.chance(0.5);
       opts.newlineIsToken = g.chance(0.5);
+      // Corpus v2 contract-ambiguity exclusion (CONTRACT.md §5.5, G13):
+      // Upstream README.md:79 states ignoreWhitespace + newlineIsToken has undefined results.
+      if (opts.ignoreWhitespace || fn === 'diffTrimmedLines') opts.newlineIsToken = false;
     }
     if (kind === 16 || g.chance(0.15)) opts.maxEditLength = 1 + g.int(35);
     if (kind === 16) {
@@ -178,7 +189,11 @@ async function runCase(D, i) {
     const large = kind === 15;
     const [a, b] = pair(g, 'diffLines', large);
     const opts = g.chance(0.2) ? {} : {context: g.int(9)};
-    if (kind === 11) { opts.ignoreWhitespace = g.chance(0.5); opts.newlineIsToken = g.chance(0.5); }
+    if (kind === 11) {
+      opts.ignoreWhitespace = g.chance(0.5);
+      opts.newlineIsToken = g.chance(0.5);
+      if (opts.ignoreWhitespace) opts.newlineIsToken = false;
+    }
     const oldName = 'old_' + g.int(1000) + '.txt', newName = g.chance(0.3) ? oldName : 'new_' + g.int(1000) + '.txt';
     const oldHeader = g.chance(0.25) ? undefined : 'revision ' + g.int(1000);
     const newHeader = g.chance(0.25) ? undefined : 'revision ' + g.int(1000);

@@ -26,7 +26,10 @@ function randomFor(i) {
   const R = { r, int: n => Math.floor(r() * n), pick: xs => xs[Math.floor(r() * xs.length)], chance: p => r() < p };
   R.token = () => 'n' + R.int(0x7fffffff).toString(36);
   R.ident = () => R.pick(['a', 'card', 'item', 'é', '中', '😀', 'c\\31 a', 'x-long']) + '-' + R.token();
-  R.nl = R.pick(['\n', '\r\n', '\r', '\f', '']);
+  // Corpus v2 contract-ambiguity exclusion (CONTRACT.md §5, G12):
+  // Exclude bare CR ('\r') without '\n' because upstream csstree/source-map docs do not specify
+  // whether bare CR increments SourceMap line numbers.
+  R.nl = R.pick(['\n', '\r\n', '\f', '']);
   R.ws = () => R.pick([' ', '  ', '\t', R.nl || ' ']);
   return R;
 }

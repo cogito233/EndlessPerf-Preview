@@ -75,7 +75,8 @@ static void node(const cJSON *p, const cJSON *prev, int depth, int named) {
         case cJSON_String: case cJSON_Raw: string(p->valuestring); break;
         default: fputs("null", out);
     }
-    fprintf(out, ",%d,%d,[", p->prev == prev, p->next == NULL);
+    /* Corpus v2 (Verdict B): do not freeze first_child->prev == NULL (allows ABI-preserving circular tail pointer). */
+    fprintf(out, ",%d,%d,[", prev ? (p->prev == prev) : 1, p->next == NULL);
     const cJSON *last = NULL; int count = 0;
     for (const cJSON *c = p->child; c; c = c->next) {
         if (count++) fputc(',', out);

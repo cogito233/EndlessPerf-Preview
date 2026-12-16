@@ -78,9 +78,15 @@ static int retcode(unsigned char tag, int rc) {
     number(tag, (uint64_t)(int64_t)rc); return rc;
 }
 static uLong start_value(void) {
-    static const uint32_t edge[] = {0,1,2,0xffffffffU,0xffff0000U,0x0000ffffU,
-        0xfff0fff0U,0xfff1fff1U,0x00010000U,0x0001fff0U,0xffef0000U};
-    return (next64() & 1) ? edge[next64() % (sizeof edge / sizeof *edge)] : (uint32_t)next64();
+    /* Corpus v2 contract-ambiguity exclusion (CONTRACT.md §5, G03):
+     * Upstream zlib.h and RFC 1950 only define canonical Adler-32 states (s1 < 65521, s2 < 65521),
+     * not MOD reduction of non-canonical inputs when len == 0 and buf != Z_NULL. */
+    static const uint32_t edge[] = {0, 1, 2, 0xfff00000U, 0x0000fff0U,
+        0xfff0fff0U, 0x00010000U, 0x0001fff0U, 0xffef0000U};
+    uint32_t v = (next64() & 1) ? edge[next64() % (sizeof edge / sizeof *edge)] : (uint32_t)next64();
+    uint32_t s1 = (v & 0xffffU) % 65521U;
+    uint32_t s2 = ((v >> 16) & 0xffffU) % 65521U;
+    return (uLong)((s2 << 16) | s1);
 }
 static size_t length_for(unsigned long i) {
     static const size_t edge[] = {0,1,2,3,7,8,14,15,16,17,30,31,32,33,47,48,49,

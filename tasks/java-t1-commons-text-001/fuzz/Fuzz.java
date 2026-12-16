@@ -13,7 +13,8 @@ public class Fuzz {
         {"a", "b", "c", "d", "e", " ", ".", ",", "0", "9"},
         {"A", "C", "G", "T"}, {"0", "1"}, {"x"},
         {"é", "Ω", "中", "\u0000", "\n", "\t", "\uffff", "\u0301"},
-        {"😀", "🧪", "𝄞", "a", "é", " "},
+        // Corpus v2 domain restriction (CONTRACT.md Out of contract §5): BMP non-surrogate only (exclude 0xD800..0xDFFF).
+        {"\u2605", "\u2713", "\u266a", "a", "é", " "},
         {"A", "a", "B", "b", "\r", "\n", " ", "\u0000"}
     };
     static long mix(long x) {

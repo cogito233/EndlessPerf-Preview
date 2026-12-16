@@ -1,4 +1,5 @@
 #!/bin/bash
+export TMPDIR=/dev/shm
 REPO=/work/repo
 prep_driver() {
   export PATH=/usr/local/go/bin:$PATH

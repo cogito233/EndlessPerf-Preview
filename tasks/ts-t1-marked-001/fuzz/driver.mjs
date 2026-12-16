@@ -31,8 +31,8 @@ function canonical(v, promises = new WeakMap()) {
   if (typeof v !== 'object') return [typeof v, v];
   if (v instanceof Promise) return ['promise', promises.get(v) ?? 'unrecognized'];
   if (Array.isArray(v)) {
-    const slots = Array.from({ length: v.length }, (_, i) => Object.hasOwn(v, i)
-      ? ['present', canonical(v[i], promises)] : ['hole']);
+    // Corpus v2 (Verdict B): sparse-array holes normalize to undefined (MaybePromise[] and Promise.all treat both identically).
+    const slots = Array.from({ length: v.length }, (_, i) => canonical(v[i], promises));
     const extra = Object.keys(v).filter(k => k === 'links').sort()
       .map(k => [k, canonical(v[k], promises)]);
     return ['array', slots, extra];

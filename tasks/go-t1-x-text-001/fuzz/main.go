@@ -283,10 +283,8 @@ func makePlan(seed uint64, i int) []statePlan {
 		p := &plan[state]
 		p.text = genText(&r, (mode+state)%12, n)
 		p.directions = directions(&r)
-		if r.n(7) == 0 {
-			sep := r.pick([]string{"\n", "\r", "\u0085", "\u2029", "\u001c", "\u001d", "\u001e"})
-			p.text += sep + genText(&r, 0, 1+r.n(64))
-		}
+		// Corpus v2 domain restriction (CONTRACT.md §5.5): exclude Class-B paragraph separators
+		// because base unicode/bidi/bidi.go:96,107-109,205 fails to truncate p.runes in prepareInput().
 		p.bytes = r.n(2) != 0
 		if n > 0 && r.n(3) == 0 {
 			a, b := lineRange(&r, n)

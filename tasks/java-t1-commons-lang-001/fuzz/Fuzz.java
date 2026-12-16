@@ -344,7 +344,9 @@ public class Fuzz {
             if (apply) { f = new ExtendedMessageFormat("initial {0}", locale, reg); f.applyPattern(pattern); }
             else f = new ExtendedMessageFormat(pattern, locale, reg);
         } catch (RuntimeException e) {
-            out.s("pattern-error"); out.s(e.getClass().getName()); out.s(e.getMessage()); return;
+            // Corpus v2 contract-ambiguity exclusion (CONTRACT.md §5.4, G24):
+            // Compare exception class only; upstream Javadoc and ExtendedMessageFormatTest do not lock exact message text.
+            out.s("pattern-error"); out.s(e.getClass().getName()); return;
         }
         out.s("accepted"); out.s(f.toPattern());
         try { out.s(f.format(new Object[]{Double.valueOf(5), "abc", new Date(946684800000L)})); }

@@ -74,12 +74,16 @@ impl Config {
     }
 }
 fn config(rng: &mut Rng, i: u64) -> Config {
-    let ascii = i % 16 == 13;
+    // Corpus v2 domain restriction (CONTRACT.md Out of contract §4):
+    // Exclude non-\n/CRLF record terminators (CR, $, ASCII-RS 0x1e) because base
+    // csv-core/src/reader.rs:667-688,1260-1273 fails to increment self.line inside
+    // scan_and_copy and couples Position::line() to unused ByteRecord buffer capacity.
+    let ascii = false;
     let quoting = rng.n(5) != 0;
     let double = rng.n(2) == 0;
     Config {
-        delimiter: if ascii { 0x1f } else { [b',', b'\t', b';', b'|'][rng.n(4)] },
-        term: if ascii { Some(0x1e) } else { [None, None, Some(b'$'), Some(b'\n'), Some(b'\r')][rng.n(5)] },
+        delimiter: if i % 16 == 13 { 0x1f } else { [b',', b'\t', b';', b'|'][rng.n(4)] },
+        term: [None, Some(b'\n')][rng.n(2)],
         quote: [b'"', b'\''][rng.n(2)],
         escape: if !double || rng.n(3) == 0 { Some(b'\\') } else { None },
         double, quoting, comment: rng.n(2) == 0,

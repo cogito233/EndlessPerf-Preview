@@ -176,8 +176,11 @@ public final class Fuzz {
     }
     interface Call { void run(); }
     static void exception(Canon out, Call f) { try { f.run(); out.s("returned"); } catch (RuntimeException x) { out.s(x.getClass().getName()); } }
-    static void meta(Canon out, CSVParser p) {
-        out.n(p.getCurrentLineNumber()); out.n(p.getRecordNumber()); out.s(p.getFirstEndOfLine());
+    static void meta(Canon out, CSVParser p, boolean skipLineNumber) {
+        // Corpus v2 contract-ambiguity exclusion (CONTRACT.md §5.6, G23):
+        // Upstream Javadoc/tests do not specify getCurrentLineNumber() at EOF on empty (0-byte) input (0 vs 1).
+        if (!skipLineNumber) out.n(p.getCurrentLineNumber());
+        out.n(p.getRecordNumber()); out.s(p.getFirstEndOfLine());
         out.s(p.getHeaderComment()); out.bool(p.hasHeaderComment()); out.s(p.getTrailerComment()); out.bool(p.hasTrailerComment()); out.bool(p.isClosed());
     }
     static void record(Canon out, CSVParser p, CSVRecord rec, List<String> keys, int mode) {
@@ -213,7 +216,9 @@ public final class Fuzz {
         Plan p = plan(r, i); String input = text(p, r, i); int source = r.nextInt(6);
         Reader reader;
         if (source == 2) reader = new InputStreamReader(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
-        else if (source == 3) reader = new ChunkReader(input, r.nextLong());
+        // Corpus v2 domain restriction (CONTRACT.md §5.5): exclude deliberately short-reading ChunkReader
+        // because base ExtendedBufferedReader.peek(char[]) issues a single super.read() violating its Javadoc.
+        else if (source == 3) { r.nextLong(); reader = new StringReader(input); }
         else if (source == 4) reader = new BufferedReader(new StringReader(input), 1 + r.nextInt(31));
         else reader = new StringReader(input);
         CSVParser parser;
@@ -223,15 +228,16 @@ public final class Fuzz {
         else if (source == 5) parser = new CSVParser(reader, p.f, r.nextInt(100_000), 1 + r.nextInt(10_000));
         else parser = CSVParser.parse(reader, p.f);
         Canon out = new Canon(); int mode = r.nextInt(5), sequence = r.nextInt(5);
+        boolean emptyInput = input.isEmpty();
         try (CSVParser close = parser) {
-            out.strings(parser.getHeaderNames()); out.map(parser.getHeaderMap()); meta(out, parser);
+            out.strings(parser.getHeaderNames()); out.map(parser.getHeaderMap()); meta(out, parser, emptyInput);
             Map<String,Integer> hm = parser.getHeaderMap(); List<String> keys = hm == null ? Collections.emptyList() : new ArrayList<>(new TreeSet<>(hm.keySet()));
             if (hm != null) { hm.clear(); out.map(parser.getHeaderMap()); }
             Iterator<CSVRecord> it = parser.iterator();
             int prefix = r.nextInt(6);
             for (int k = 0; k < prefix && it.hasNext(); k++) {
                 out.bool(it.hasNext()); out.bool(it.hasNext());
-                record(out, parser, it.next(), keys, mode); meta(out, parser);
+                record(out, parser, it.next(), keys, mode); meta(out, parser, emptyInput);
             }
             if (sequence == 0) {
                 for (CSVRecord rec : parser.getRecords()) record(out, parser, rec, keys, mode);
@@ -241,12 +247,12 @@ public final class Fuzz {
                 while (true) {
                     CSVRecord rec;
                     try { rec = it.next(); } catch (NoSuchElementException end) { out.s(end.getClass().getName()); break; }
-                    record(out, parser, rec, keys, mode); meta(out, parser);
+                    record(out, parser, rec, keys, mode); meta(out, parser, emptyInput);
                 }
             } else if (sequence == 3) {
-                while (it.hasNext()) { record(out, parser, it.next(), keys, mode); meta(out, parser); }
+                while (it.hasNext()) { record(out, parser, it.next(), keys, mode); meta(out, parser, emptyInput); }
             } else { parser.close(); }
-            meta(out, parser); out.bool(it.hasNext()); out.bool(it.hasNext());
+            meta(out, parser, emptyInput); out.bool(it.hasNext()); out.bool(it.hasNext());
             // Every chosen sequence has reached EOF or explicitly closed the parser.
             exception(out, it::next);
         }

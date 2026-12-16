@@ -183,7 +183,8 @@ def build_case(i, root):
             # sections/page-bundles examples; each full source path stays unique.
             local = local_counts.get(parent, 0)
             local_counts[parent] = local + 1
-            stem = f'p{local:05d}'
+            # Root-level pages get their own stem so no page path is a suffix of another (CONTRACT out-of-contract 5).
+            stem = (f'r{local:05d}' if parent == content else f'p{local:05d}')
             path = parent / (stem + '/index.md' if r.randrange(7) == 0 else stem + '.md')
             meta = {
                 'title': f'Post {j} {lang} {r.getrandbits(24):06x}',

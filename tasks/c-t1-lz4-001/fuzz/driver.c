@@ -323,9 +323,15 @@ static void dictionaries(int mode) {
             int n = block_size();
             dict_message(src+off, n, dict, ds);
             int c = compress_stream(s, src+off, n, out, acceleration());
+            static char hbuf[WINDOW];
             const char *hist = off ? src : dict;
             int hs = off ? (int)off : ds;
-            if (hs > WINDOW) { hist += hs-WINDOW; hs = WINDOW; }
+            if (off > 0 && off < WINDOW && ds > 0) {
+                int dt = ds > (WINDOW - (int)off) ? (WINDOW - (int)off) : ds;
+                memcpy(hbuf, dict + ds - dt, (size_t)dt);
+                memcpy(hbuf + dt, src, off);
+                hist = hbuf; hs = dt + (int)off;
+            } else if (hs > WINDOW) { hist += hs-WINDOW; hs = WINDOW; }
             verify(src+off, n, out, c, hist, hs, &sd, back+off);
             off += (unsigned)n;
         }

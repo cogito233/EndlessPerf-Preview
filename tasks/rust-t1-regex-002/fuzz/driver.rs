@@ -263,7 +263,11 @@ fn unicode_state(r:&mut Rng,out:&mut Out) {
         match op {
             0..=2=>c.push(v),
             3=>{c.try_case_fold_simple().unwrap();},
-            4=>c.negate(),
+            4=>{
+                // CONTRACT out-of-contract 6: base negate is wrong across the surrogate gap; stop the sequence there.
+                if c.ranges().windows(2).any(|w| w[0].end()=='\u{D7FF}' && w[1].start()=='\u{E000}') { out.tag(0xEE); break; }
+                c.negate()
+            },
             5=>{let mut clone=c.clone();clone.push(v);c=clone;},
             _=>{
                 let count=r.n(12);let other=ClassUnicode::new(ranges(r,count,false).into_iter().map(|(a,b)|ClassUnicodeRange::new(cp(a),cp(b))));

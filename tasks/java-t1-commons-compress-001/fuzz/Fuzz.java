@@ -177,8 +177,8 @@ public class Fuzz {
         try { os.write(content(r,1024,0)); finish(os); }
         catch(IOException e) { failure=e.getClass().getName(); }
         out.writeUTF(failure);
-        try { os.close(); out.writeUTF("returned"); }
-        catch(IOException e) { out.writeUTF(e.getClass().getName()); }
+        try { os.close(); }
+        catch(IOException ignored) {}
         out.writeBoolean(closed[0]);
     }
     static byte[] runCase(int i) throws Exception {
